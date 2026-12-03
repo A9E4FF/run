@@ -1329,9 +1329,10 @@ Score Search_Local::qs(const Node & node, Score alpha, Score beta, Depth depth, 
          return leaf(bb_probe(node, ply), ply);
       }
 
-      // threat position?
+      // threat position?  Not in Maleys: there the opponent often has a capture, the one-ply search of a
+      // threat recurses through quiet moves without a limit, and the tree grows until Ply_Max (see README)
 
-      if (depth == 0 && pos::is_threat(node)) {
+      if (depth == 0 && var::Variant != var::Maleys && pos::is_threat(node)) {
          return search(node, alpha, beta, Depth(1), ply + Ply(1), false, move::None, pv); // one-ply search
       }
 

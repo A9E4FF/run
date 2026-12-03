@@ -5,14 +5,15 @@
 //           [--init old.net] [--valid 0.02] [--seed 1] [--max-samples N]
 //   trainer --init-material out.net     write a material-only net (so the engine can start)
 //
-// Data files hold nn10::Sample records (written by datagen).  For every position the
+// Data files hold nn10::Sample records (written by datagen; nnet8 uses the same record).  For every position the
 // target is  t = lambda * sigmoid(score / scale) + (1 - lambda) * result,  with the
 // search score in men (Scan score / 100) and the game result as 1 / 0.5 / 0.
 // The network output y (in men) is trained so that sigmoid(y / scale) matches t
 // (cross-entropy).  Optimiser: RMSprop on the touched rows only, several threads
 // writing into the same weights without locks (Hogwild).
 //
-// Build: make -C scan/tools trainer
+// Build: make -C engine/tools trainer   (10 x 10 net, data/eval_frisian10.net or data/eval_maleys10.net)
+//        make -C engine/tools trainer8  (8 x 8 net, data/eval_frisian8.net)
 
 #include <algorithm>
 #include <atomic>
@@ -27,11 +28,18 @@
 #include <thread>
 #include <vector>
 
-#include "nnet10.hpp"
+// The network is chosen at build time: default 10 x 10 (nnet10); tools/Makefile builds trainer8 with nnet8.
+#ifndef NN_HEADER
+#define NN_HEADER "nnet10.hpp"
+#define NN_NAME nn10
+#endif
+#include NN_HEADER
 
-using nn10::Net;
-using nn10::Features;
-using nn10::Sample;
+namespace NN = NN_NAME;
+
+using NN::Net;
+using NN::Features;
+using NN::Sample;
 
 static const float Eps = 1e-8f;
 static const float Decay = 0.999f;
@@ -74,17 +82,17 @@ static float target_of(const Sample & s) {
 static float step(const Sample & s, float lr) {
 
    Features f;
-   nn10::extract(nn10::to_raw(s), f);
+   NN::extract(NN::to_raw(s), f);
 
-   float sum[nn10::H];
+   float sum[NN::H];
    float y = G_Net->forward(f, sum);
 
    float t = target_of(s);
    float p = sigmoid(y / G_Set.scale);
    float gy = (p - t) / G_Set.scale; // d loss / d y
 
-   float act[nn10::H], gs[nn10::H];
-   for (int j = 0; j < nn10::H; j++) {
+   float act[NN::H], gs[NN::H];
+   for (int j = 0; j < NN::H; j++) {
       float a = sum[j];
       bool live = a > 0.0f && a < 1.0f;
       act[j] = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a);
@@ -98,22 +106,22 @@ static float step(const Sample & s, float lr) {
    for (int i = 0; i < f.np; i++) update(G_Net->promo[f.promo[i]], G_Var->promo[f.promo[i]], gy, lr);
 
    // output weights and bias vector
-   for (int j = 0; j < nn10::H; j++) {
+   for (int j = 0; j < NN::H; j++) {
       update(G_Net->out[j], G_Var->out[j], gy * act[j], lr);
       update(G_Net->bias[j], G_Var->bias[j], gs[j], lr);
    }
 
    // rows
-   for (int w = 0; w < nn10::Windows; w++) {
+   for (int w = 0; w < NN::Windows; w++) {
       float * row = G_Net->table[w][f.window[w]];
       float * var = G_Var->table[w][f.window[w]];
-      for (int j = 0; j < nn10::H; j++) update(row[j], var[j], gs[j], lr);
+      for (int j = 0; j < NN::H; j++) update(row[j], var[j], gs[j], lr);
    }
 
    for (int i = 0; i < f.nk; i++) {
       float * row = G_Net->king[f.king[i]];
       float * var = G_Var->king[f.king[i]];
-      for (int j = 0; j < nn10::H; j++) update(row[j], var[j], gs[j], lr);
+      for (int j = 0; j < NN::H; j++) update(row[j], var[j], gs[j], lr);
    }
 
    float eps = 1e-7f;
@@ -132,7 +140,7 @@ static Eval_Result validate(const std::vector<Sample> & data, size_t from, size_
    for (size_t i = from; i < to; i++) {
       const Sample & s = data[i];
       Features f;
-      nn10::extract(nn10::to_raw(s), f);
+      NN::extract(NN::to_raw(s), f);
       float y = G_Net->forward(f);
       float t = target_of(s);
       float p = sigmoid(y / G_Set.scale);
@@ -169,14 +177,14 @@ static void randomise(Net & net, unsigned seed) {
    std::normal_distribution<float> small(0.0f, 0.03f);
    std::normal_distribution<float> outw(0.0f, 0.15f);
 
-   for (int w = 0; w < nn10::Windows; w++)
-      for (int c = 0; c < nn10::Configs; c++)
-         for (int j = 0; j < nn10::H; j++) net.table[w][c][j] = small(rng);
+   for (int w = 0; w < NN::Windows; w++)
+      for (int c = 0; c < NN::Configs; c++)
+         for (int j = 0; j < NN::H; j++) net.table[w][c][j] = small(rng);
 
-   for (int k = 0; k < nn10::KingRows; k++)
-      for (int j = 0; j < nn10::H; j++) net.king[k][j] = small(rng);
+   for (int k = 0; k < NN::KingRows; k++)
+      for (int j = 0; j < NN::H; j++) net.king[k][j] = small(rng);
 
-   for (int j = 0; j < nn10::H; j++) {
+   for (int j = 0; j < NN::H; j++) {
       net.bias[j] = 0.5f;
       net.out[j] = outw(rng);
    }
@@ -209,12 +217,12 @@ int main(int argc, char * argv[]) {
       else { std::cerr << "unknown option " << a << "\n"; return 2; }
    }
 
-   nn10::init();
+   NN::init();
 
    if (!init_material.empty()) {
-      Net * net = nn10::net_new();
-      nn10::net_init_material(*net);
-      if (!nn10::net_save(*net, init_material)) { std::cerr << "cannot write " << init_material << "\n"; return 1; }
+      Net * net = NN::net_new();
+      NN::net_init_material(*net);
+      if (!NN::net_save(*net, init_material)) { std::cerr << "cannot write " << init_material << "\n"; return 1; }
       std::cerr << "wrote material-only net " << init_material << "\n";
       return 0;
    }
@@ -242,15 +250,15 @@ int main(int argc, char * argv[]) {
 
    // network
 
-   G_Net = nn10::net_new();
-   G_Var = nn10::net_new();
+   G_Net = NN::net_new();
+   G_Var = NN::net_new();
 
    if (!set.init.empty()) {
       std::string error;
-      if (!nn10::net_load(*G_Net, set.init, error)) { std::cerr << error << "\n"; return 1; }
+      if (!NN::net_load(*G_Net, set.init, error)) { std::cerr << error << "\n"; return 1; }
       std::cerr << "continuing from " << set.init << "\n";
    } else {
-      nn10::net_init_material(*G_Net);
+      NN::net_init_material(*G_Net);
       randomise(*G_Net, set.seed);
    }
 
@@ -298,7 +306,7 @@ int main(int argc, char * argv[]) {
       std::fprintf(stderr, "epoch %2d/%d  train loss %.5f  validation loss %.5f  mean error %.3f men  (%.0f s)\n",
                    epoch, set.epochs, train_loss, r.loss, r.mae, secs);
 
-      if (!nn10::net_save(*G_Net, set.out)) { std::cerr << "cannot write " << set.out << "\n"; return 1; }
+      if (!NN::net_save(*G_Net, set.out)) { std::cerr << "cannot write " << set.out << "\n"; return 1; }
    }
 
    std::cerr << "wrote " << set.out << "\n";

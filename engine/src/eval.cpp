@@ -1,11 +1,14 @@
-// Evaluation for Frisian draughts, all board sizes.
+
+// Evaluation for Frisian and Maleys draughts, all board sizes.
 //
 //   10 x 10 Frisian: summed-vector network nnet10 (data/eval_frisian10.net, required)
+//   10 x 10 Maleys: the same network type on Maleys positions (data/eval_maleys10.net); material only if the file is missing
+//    8 x 8 Frisian: summed-vector network nnet8 (data/eval_frisian8.net); material only if the file is missing
 //   12 x 12: summed-vector network nnet12 (data/eval_frisian12.net); material only if the file is missing
-//    8 x 8 : material only (no network has been trained for this board yet)
-//   Maleys: material only (the network was trained on Frisian positions)
 //
 // Material only: a man is worth 100, a king 199.  The score is for the side to move.
+// Maleys: the self-blockade win (a side with no move, but with pieces, wins) is a search result, see search.cpp;
+// the network does not score it, so the search must find it (see blockade.cpp).
 
 #include <cmath>
 #include <cstdlib>
@@ -18,29 +21,60 @@
 #include "libmy.hpp"
 #include "nnet10.hpp"
 #include "nnet12.hpp"
+#include "nnet8.hpp"
 #include "pos.hpp"
 #include "score.hpp"
 #include "var.hpp"
 
-static nn10::Net * G_Net10 {nullptr};
-static nn12::Net * G_Net12 {nullptr};
+static nn10::Net * G_Net10 {nullptr};   // 10 x 10 Frisian or Maleys
+static nn8::Net  * G_Net8  {nullptr};   // 8 x 8 Frisian
+static nn12::Net * G_Net12 {nullptr};   // 12 x 12 Frisian
+
+// load a 10 x 10 network file into G_Net10; a missing file leaves G_Net10 null when optional
+static void load_net10 (const std::string & file_name, bool required) {
+
+   nn10::init();
+
+   nn10::Net * net = nn10::net_new();
+
+   std::string error;
+   if (nn10::net_load(*net, file_name, error)) {
+      G_Net10 = net;
+      std::cout << "init eval: network " << file_name << std::endl;
+   } else if (required) {
+      std::cerr << error << std::endl;
+      std::exit(EXIT_FAILURE);
+   } else {
+      delete net;
+      std::cout << "init eval: material only (" << error << ")" << std::endl;
+   }
+}
 
 void eval_init() {
 
    if (var::Variant == var::Frisian && var::Board_Size == 10) {
 
-      nn10::init();
+      load_net10("data/eval_frisian10.net", true);
 
-      std::string file_name = "data/eval_frisian10.net";
-      G_Net10 = nn10::net_new();
+   } else if (var::Variant == var::Maleys && var::Board_Size == 10) {
+
+      load_net10("data/eval_maleys10.net", false);
+
+   } else if (var::Variant == var::Frisian && var::Board_Size == 8) {
+
+      nn8::init();
+
+      std::string file_name = "data/eval_frisian8.net";
+      nn8::Net * net = nn8::net_new();
 
       std::string error;
-      if (!nn10::net_load(*G_Net10, file_name, error)) {
-         std::cerr << error << std::endl;
-         std::exit(EXIT_FAILURE);
+      if (nn8::net_load(*net, file_name, error)) {
+         G_Net8 = net;
+         std::cout << "init eval: network " << file_name << std::endl;
+      } else {
+         delete net;
+         std::cout << "init eval: material only (" << error << ")" << std::endl;
       }
-
-      std::cout << "init eval: network " << file_name << std::endl;
 
    } else if (var::Board_Size == 12) {
 
@@ -71,6 +105,13 @@ static uint64_t sparse10 (Bit b) {
    return r;
 }
 
+// bits of a position in the 8 x 8 network's layout (dense numbering)
+static uint64_t dense8 (Bit b) {
+   uint64_t r = 0;
+   for (Square sq : b) r |= uint64_t(1) << square_dense(sq);
+   return r;
+}
+
 Score eval(const Pos & pos) {
 
    if (G_Net10 != nullptr) {
@@ -88,6 +129,24 @@ Score eval(const Pos & pos) {
       nn10::extract(p, f);
 
       float men = G_Net10->forward(f);
+      return score::clamp(Score(int(std::lround(men * 100.0f))));
+   }
+
+   if (G_Net8 != nullptr) {
+
+      nn8::RawPos p;
+      p.wm = dense8(pos.wm());
+      p.bm = dense8(pos.bm());
+      p.wk = dense8(pos.wk());
+      p.bk = dense8(pos.bk());
+      p.turn = (pos.turn() == White) ? 0 : 1;
+      p.count[0] = pos.count(White);
+      p.count[1] = pos.count(Black);
+
+      nn8::Features f;
+      nn8::extract(p, f);
+
+      float men = G_Net8->forward(f);
       return score::clamp(Score(int(std::lround(men * 100.0f))));
    }
 

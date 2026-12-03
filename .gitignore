@@ -16,3 +16,6 @@ engine/tools/*.exe
 engine/tools/walk*.txt
 engine/data/*.new.net
 __pycache__/
+engine/tools/trainer8
+engine/tools/check_nnet8
+engine/tools/check_blockade
