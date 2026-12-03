@@ -22,6 +22,7 @@
 #include "pos.hpp"
 #include "score.hpp"
 #include "search.hpp"
+#include "blockade.hpp"
 #include "sort.hpp"
 #include "thread.hpp"
 #include "tt.hpp"
@@ -319,6 +320,23 @@ void search(Search_Output & so, const Node & node, const Search_Input & si) {
 
       so.new_best_move(mv, sc);
       return;
+   }
+
+   // Maleys: a forced win by self-blockade or by capturing all opposing pieces, proved by the proof-number
+   // search of blockade.cpp.  The alpha-beta search below does not see such long forced lines.
+   if (var::Variant == var::Maleys && si.move && !si.ponder) {
+
+      const Pos & p = node;
+
+      if (bit::count(p.all()) <= blockade::Root_Pieces) {
+
+         blockade::Result r = blockade::find_win(node, blockade::Root_Plies, blockade::Root_Nodes);
+
+         if (r.found) {
+            so.new_best_move(r.move, score::win(Ply_Root));
+            return;
+         }
+      }
    }
 
    if (var::Book && si.book) {

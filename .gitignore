@@ -19,3 +19,5 @@ __pycache__/
 engine/tools/trainer8
 engine/tools/check_nnet8
 engine/tools/check_blockade
+engine/tools/match8
+engine/tools/match10

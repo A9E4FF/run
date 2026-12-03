@@ -12,7 +12,7 @@ SRC = ../src
 ENGINE = $(filter-out $(SRC)/main.cpp $(SRC)/bb_base.cpp $(SRC)/bb_comp.cpp $(SRC)/bb_index.cpp, $(wildcard $(SRC)/*.cpp))
 CXXF = -std=c++14 -fno-rtti -O2 -mpopcnt -mbmi2 -pthread -I$(SRC)
 
-all: perft difftest bookdump datagen trainer trainer8 match72 check_nnet8 check_blockade
+all: perft difftest bookdump datagen trainer trainer8 match72 check_nnet8 check_blockade match8 match10
 
 perft: perft.cpp $(ENGINE)
 	g++ $(CXXF) -o $@ $^
@@ -31,7 +31,7 @@ trainer8: trainer.cpp $(SRC)/nnet8.cpp
 	g++ -std=c++14 -O3 -pthread -I$(SRC) -DNN_HEADER='"nnet8.hpp"' -DNN_NAME=nn8 -o $@ $^
 
 clean:
-	rm -f perft difftest bookdump datagen match72 trainer trainer8 check_nnet8 check_blockade
+	rm -f perft difftest bookdump datagen match72 trainer trainer8 check_nnet8 check_blockade match8 match10
 
 # 8 x 8 feature checks (window indices against a direct computation; colour-swap symmetry)
 check_nnet8: check_nnet8.cpp $(ENGINE) $(SRC)/nnet8.cpp
@@ -39,4 +39,16 @@ check_nnet8: check_nnet8.cpp $(ENGINE) $(SRC)/nnet8.cpp
 
 # self-blockade prover against an exhaustive search (Maleys)
 check_blockade: check_blockade.cpp $(ENGINE)
+	g++ $(CXXF) -o $@ $^
+
+# 8 x 8 strength check: two evaluations play each other (adapted from match72)
+match8: match8.cpp $(filter-out $(SRC)/eval.cpp,$(ENGINE))
+	g++ $(CXXF) -o $@ $^
+
+# 10 x 10 strength check (Frisian or Maleys), two evaluations play each other
+match10: match10.cpp $(filter-out $(SRC)/eval.cpp,$(ENGINE))
+	g++ $(CXXF) -o $@ $^
+
+# 10 x 10 strength check (Frisian or Maleys), two evaluations play each other
+match10: match10.cpp $(filter-out $(SRC)/eval.cpp,$(ENGINE))
 	g++ $(CXXF) -o $@ $^

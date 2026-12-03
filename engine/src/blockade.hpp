@@ -36,6 +36,11 @@ struct Result {
 // proof-number search from `root` (the side to move is the attacker)
 Result find_win (const Node & root, int max_plies, int64_t max_nodes);
 
+// settings of the root call in search() (Maleys only): the prover runs when at most Root_Pieces pieces are on the board
+const int     Root_Plies  = 24;
+const int64_t Root_Nodes  = 20000;
+const int     Root_Pieces = 12;
+
 } // namespace blockade
 
 #endif // !defined BLOCKADE_HPP

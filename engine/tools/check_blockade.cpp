@@ -8,6 +8,7 @@
 // separately.
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <random>
@@ -71,6 +72,7 @@ int main (int argc, char * argv[]) {
    int count = argc > 1 ? std::atoi(argv[1]) : 200;
    int depth = argc > 2 ? std::atoi(argv[2]) : 6;
    unsigned seed = argc > 3 ? (unsigned) std::atoi(argv[3]) : 1;
+   long long node_budget = argc > 4 ? std::atoll(argv[4]) : 0;  // > 0: timing mode, prover only, with this node budget
 
    var::init();
    var::set("variant", "maleys10");
@@ -86,6 +88,24 @@ int main (int argc, char * argv[]) {
    std::mt19937 rng(seed);
    int tested = 0, wins = 0, mismatches = 0, budget = 0, bad_moves = 0;
    long long nodes = 0;
+
+   if (node_budget > 0) {
+      int found = 0, over = 0;
+      auto t0 = std::chrono::steady_clock::now();
+      for (int i = 0; i < count; i++) {
+         Pos start = random_pos(rng, 4, 2);
+         Node root(start);
+         if (pos::is_end(root)) continue;
+         blockade::Result r = blockade::find_win(root, depth, node_budget);
+         nodes += r.nodes;
+         found += r.found;
+         over += r.budget;
+      }
+      double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      std::printf("timing: positions %d  found %d  budget overruns %d  nodes %lld  %.1f ms per position\n",
+                  count, found, over, nodes, 1000.0 * secs / count);
+      return 0;
+   }
 
    for (int i = 0; i < count; i++) {
 
