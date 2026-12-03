@@ -8,6 +8,7 @@
 // Build: make -C tools match10.  Run from the engine folder.
 
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -26,6 +27,7 @@
 #include "libmy.hpp"
 #include "list.hpp"
 #include "move.hpp"
+#include "mobility.hpp"
 #include "nnet10.hpp"
 #include "pos.hpp"
 #include "score.hpp"
@@ -40,6 +42,7 @@ static uint64_t sparse10 (Bit b) {
 }
 
 static nn10::Net * G_Net[2] {nullptr, nullptr};
+static nn10::Mobility * G_Mob[2] {nullptr, nullptr};   // Maleys networks with a mobility table
 static int G_Cur = 0;
 
 void eval_init() {}
@@ -64,14 +67,21 @@ Score eval(const Pos & pos) {
    nn10::Features f;
    nn10::extract(p, f);
    float men = G_Net[G_Cur]->forward(f);
+   if (G_Mob[G_Cur] != nullptr) { // Maleys: legal-move counts of both sides, as in eval.cpp
+      int own = 0, opp = 0;
+      mob::counts(pos, own, opp);
+      men += nn10::mob_value(*G_Mob[G_Cur], own, opp);
+   }
    return score::clamp(Score(int(std::lround(men * 100.0f))));
 }
 
-static nn10::Net * load(const std::string & name) {
+static nn10::Net * load(const std::string & name, nn10::Mobility *& mob) {
    if (name == "material") return nullptr;
    nn10::Net * net = nn10::net_new();
    std::string error;
-   if (!nn10::net_load(*net, name, error)) { std::cerr << error << "\n"; std::exit(2); }
+   mob = new nn10::Mobility;
+   std::memset(mob, 0, sizeof(nn10::Mobility));
+   if (!nn10::net_load_mob(*net, *mob, name, error)) { std::cerr << error << "\n"; std::exit(2); }
    return net;
 }
 
@@ -105,8 +115,8 @@ int main(int argc, char * argv[]) {
    bit::init(); hash::init(); pos::init();
    bb::index_init(); bb::comp_init(); ml::rand_init();
    nn10::init();
-   G_Net[0] = load(name_a);
-   G_Net[1] = load(name_b);
+   G_Net[0] = load(name_a, G_Mob[0]);
+   G_Net[1] = load(name_b, G_Mob[1]);
    G_TT.set_size(var::TT_Size);
 
    std::mt19937 rng(seed);

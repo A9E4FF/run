@@ -47,6 +47,7 @@
 #include "libmy.hpp"
 #include "list.hpp"
 #include "move.hpp"
+#include "mobility.hpp"
 #include "nnet10.hpp"
 
 #include "pos.hpp"
@@ -148,6 +149,7 @@ static int launch(const Settings & set, const std::vector<std::string> & args, c
 struct Record {
    nn10::Sample sample;
    int turn;
+   int own = 0, opp = 0;   // Maleys: legal-move counts of the side to move and of the opponent
 };
 
 static int result_for(int winner, int turn) { // winner: 0 white, 1 black, -1 draw
@@ -311,6 +313,7 @@ int main(int argc, char * argv[]) {
                r.sample.count[1] = (uint8_t) pos.count(Black);
                r.sample.score = (int16_t) sc;
                r.sample.result = 0;
+               if (var::Variant == var::Maleys) mob::counts(pos, r.own, r.opp);
                records.push_back(r);
             }
 
@@ -328,7 +331,17 @@ int main(int argc, char * argv[]) {
       }
 
       for (Record & r : records) r.sample.result = (int8_t) result_for(winner, r.turn);
-      for (const Record & r : records) std::fwrite(&r.sample, sizeof(nn10::Sample), 1, out);
+      for (const Record & r : records) {
+         if (var::Variant == var::Maleys) { // Maleys records carry the mobility counts (see nnet10.hpp, SampleM)
+            nn10::SampleM m;
+            m.s = r.sample;
+            m.own = uint8_t(std::min(r.own, 255));
+            m.opp = uint8_t(std::min(r.opp, 255));
+            std::fwrite(&m, sizeof(nn10::SampleM), 1, out);
+         } else {
+            std::fwrite(&r.sample, sizeof(nn10::Sample), 1, out);
+         }
+      }
       std::fflush(out);
 
       positions += (long long) records.size();

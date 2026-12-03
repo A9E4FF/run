@@ -1341,6 +1341,10 @@ Score Search_Local::qs(const Node & node, Score alpha, Score beta, Depth depth, 
 
    if (list.size() == 0) { // quiet position
 
+      // no legal move at all: the side to move loses, or in Maleys wins while it has pieces (search() does
+      // the same at its own nodes; a leaf reached through qs() must not be evaluated as material)
+      if (pos::is_end(node)) return end_score(node, ply);
+
       // bitbases
 
       if (bb::pos_is_search(node, m_sg->bb_size())) {

@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <string>
 
@@ -21,12 +22,14 @@
 #include "libmy.hpp"
 #include "nnet10.hpp"
 #include "nnet12.hpp"
+#include "mobility.hpp"
 #include "nnet8.hpp"
 #include "pos.hpp"
 #include "score.hpp"
 #include "var.hpp"
 
 static nn10::Net * G_Net10 {nullptr};   // 10 x 10 Frisian or Maleys
+static nn10::Mobility * G_Mob10 {nullptr};  // Maleys only: mobility table added to the score (null for Frisian)
 static nn8::Net  * G_Net8  {nullptr};   // 8 x 8 Frisian
 static nn12::Net * G_Net12 {nullptr};   // 12 x 12 Frisian
 
@@ -58,7 +61,23 @@ void eval_init() {
 
    } else if (var::Variant == var::Maleys && var::Board_Size == 10) {
 
-      load_net10("data/eval_maleys10.net", false);
+      nn10::init();
+
+      std::string file_name = "data/eval_maleys10.net";
+      nn10::Net * net = nn10::net_new();
+      nn10::Mobility * mob = new nn10::Mobility;
+      std::memset(mob, 0, sizeof(nn10::Mobility));
+
+      std::string error;
+      if (nn10::net_load_mob(*net, *mob, file_name, error)) {
+         G_Net10 = net;
+         G_Mob10 = mob;
+         std::cout << "init eval: network " << file_name << " with mobility" << std::endl;
+      } else {
+         delete net;
+         delete mob;
+         std::cout << "init eval: material only (" << error << ")" << std::endl;
+      }
 
    } else if (var::Variant == var::Frisian && var::Board_Size == 8) {
 
@@ -129,6 +148,13 @@ Score eval(const Pos & pos) {
       nn10::extract(p, f);
 
       float men = G_Net10->forward(f);
+
+      if (G_Mob10 != nullptr) { // Maleys: legal-move counts of both sides
+         int own = 0, opp = 0;
+         mob::counts(pos, own, opp);
+         men += nn10::mob_value(*G_Mob10, own, opp);
+      }
+
       return score::clamp(Score(int(std::lround(men * 100.0f))));
    }
 
