@@ -1,0 +1,18 @@
+# build products
+*.o
+.depend
+engine/scan
+engine/tools/perft
+engine/tools/difftest
+engine/tools/bookdump
+engine/tools/datagen
+engine/tools/trainer
+engine/tools/match72
+engine/tools/selfmatch
+engine/tools/gen_launcher
+engine/tools/*.exe
+*.exe
+# generated test output
+engine/tools/walk*.txt
+engine/data/*.new.net
+__pycache__/
