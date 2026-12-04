@@ -6,8 +6,7 @@
     python3 tools/visualize_patterns.py --net some.net --top 50 -o out.html
 
 Needs only numpy.  Writes one self-contained HTML file (inline SVG) and prints the
-rankings as text.  Networks exist for frisian10 and frisian12; frisian8 and maleys10
-are evaluated by material only, so there is nothing to draw for them.
+rankings as text.  Networks exist for frisian8, frisian10, frisian12 and maleys10.
 
 What is a "pattern value"?
   The net sums one 32-vector per 4x4 window (3^8 states: empty / own man / opponent
@@ -50,12 +49,16 @@ KING_CAP = 7
 VARIANTS = {
     "frisian10": dict(width=10, windows=9, file="engine/data/eval_frisian10.net", men_rows=4),
     "frisian12": dict(width=12, windows=13, file="engine/data/eval_frisian12.net", men_rows=5),
+    "frisian8": dict(width=8, windows=9, file="engine/data/eval_frisian8.net", men_rows=3),
+    "maleys10": dict(width=10, windows=9, file="engine/data/eval_maleys10.net", men_rows=4),
 }
-NO_NET = {"frisian8": "8x8 Frisian", "maleys10": "10x10 Maleys"}
+NO_NET = {}
 
 
 def window_origins(width):
     """(row, col) of each 4x4 window, in the order the engine stores them"""
+    if width == 8:
+        return [(2 * r, 2 * c) for r in range(3) for c in range(3)]
     if width == 10:
         return [(3 * r, 3 * c) for r in range(3) for c in range(3)]
     o = [(4 * r, 4 * c) for r in range(3) for c in range(3)]
@@ -79,10 +82,12 @@ def load_net(path, windows, board):
     raw = open(path, "rb").read()
     if raw[:4] != b"FNET":
         sys.exit(f"{path}: not an evaluation file")
-    dims = np.frombuffer(raw[8:24], dtype=np.int32)
+    # FNET0011 (Maleys, with a mobility table after the net) has one more header integer
+    n_dims = 5 if raw[:8] == b"FNET0011" else 4
+    dims = np.frombuffer(raw[8:8 + 4 * n_dims], dtype=np.int32)
     if dims[0] != H or dims[2] != CONFIGS or dims[1] != windows:
         sys.exit(f"{path}: unexpected network size {list(dims)}")
-    data = np.frombuffer(raw[24:], dtype=np.float32)
+    data = np.frombuffer(raw[8 + 4 * n_dims:], dtype=np.float32)
     o = 0
 
     def take(*shape):
@@ -130,7 +135,7 @@ def analyse(net, variant, reference, max_pieces, skip_promo_rows=False):
     def f(s):
         return np.clip(s, 0.0, 1.0) @ out
 
-    # reference context
+    # reference context (start position: opponent men on the top rows, own men on the bottom rows)
     ref_idx = []
     for (r0, c0) in origins:
         sq = window_squares(r0, c0, per_row, board)
