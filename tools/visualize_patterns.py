@@ -209,6 +209,7 @@ def analyse(net, variant, reference, max_pieces, skip_promo_rows=False, all_stat
 
 # ---------------------------------------------------------------- PDN import
 
+RESULTS = {"1-0", "0-1", "1-1", "2-0", "0-2", "0-0"}
 MOVE_RE = re.compile(r"^(\d+)([-xX:]\d+)+$")
 
 
@@ -243,9 +244,30 @@ def pdn_games(text):
             if new == body:
                 break
             body = new
-        toks = [t for t in body.replace("x", "x").split() if MOVE_RE.match(t.replace("X", "x").replace(":", "x"))]
+        toks = [t for t in body.replace("x", "x").split() if MOVE_RE.match(t.replace("X", "x").replace(":", "x")) and t not in RESULTS]
         out.append((tags, toks))
     return out
+
+
+def parse_fen(fr, fen, width, per_row):
+    """PDN/FEN such as B:W31,32,K35,37-40:B1-11,13  (side to move : white pieces : black pieces)"""
+    parts = [x for x in fen.strip().rstrip(".").split(":") if x]
+    if len(parts) < 3 or parts[0] not in ("W", "B"):
+        raise ValueError(fen)
+    board = {}
+    for part in parts[1:]:
+        side = part[0]
+        if side not in "WB":
+            raise ValueError(fen)
+        for item in filter(None, part[1:].split(",")):
+            king = item.startswith("K")
+            item = item.lstrip("K")
+            lo, _, hi = item.partition("-")
+            for n in range(int(lo), int(hi or lo) + 1):
+                r, c = (n - 1) // per_row, 0
+                c = 2 * ((n - 1) % per_row) + (1 if r % 2 == 0 else 0)
+                board[(r, c)] = side.lower() + ("k" if king else "m")
+    return fr.Position(width, board, fr.WHITE if parts[0] == "W" else fr.BLACK)
 
 
 def count_pdn(path, variant, origins, per_row, board, width):
@@ -279,19 +301,23 @@ def count_pdn(path, variant, origins, per_row, board, width):
             counts[(w, idx)] = counts.get((w, idx), 0) + 1
 
     for gi, (tags, toks) in enumerate(pdn_games(text), 1):
-        if "FEN" in tags or "SetUp" in tags and tags["SetUp"] == "1":
-            skipped.append((gi, "starts from a FEN position"))
-            continue
-        pos = fr.start_position(width)
+        if "FEN" in tags:
+            try:
+                pos = parse_fen(fr, tags["FEN"], width, per_row)
+            except ValueError as e:
+                skipped.append((gi, f"unreadable FEN: {e}"))
+                continue
+        else:
+            pos = fr.start_position(width)
         seq = [pos]
         bad = None
         for t in toks:
             nums = [int(x) for x in re.split(r"[-xX:]", t)]
             moves = fr.legal_moves(pos)
-            cand = [m for m in moves if pos.num(m[0]) == nums[0] and pos.num(m[1]) == nums[-1]]
-            if len(nums) > 2:  # intermediate squares given: prefer a capture that removes exactly this count
-                better = [m for m in cand if len(m[2]) == len(nums) - 1]
-                cand = better or cand
+            # plain "from-to" / "fromxto", or Scan's "from x to x captured squares..."
+            cand = [m for m in moves if pos.num(m[0]) == nums[0] and pos.num(m[1]) == nums[1]]
+            if len(nums) > 2:
+                cand = [m for m in cand if sorted(pos.num(q) for q in m[2]) == sorted(nums[2:])]
             if not cand:
                 bad = f"illegal or unreadable move {t} at ply {len(seq)}"
                 break
@@ -396,6 +422,7 @@ function refresh() {
   for (let i = 0; i < D.W.length; i++) {
     if (wsel !== "all" && D.W[i] !== +wsel) continue;
     if (seen && !D.F[i]) continue;
+    if (el("noempty").checked && D.I[i] === 0) continue;
     list.push(i);
   }
   const key = { vhi: i => -D.V[i], vlo: i => D.V[i], fhi: i => -D.F[i], flo: i => D.F[i] }[sort];
@@ -413,6 +440,7 @@ function draw() {
 el("win").innerHTML = `<option value="all">all windows</option>` + D.origins.map((o, w) => `<option value="${w}">window ${w} (rows ${o[0]}-${o[0]+3}, cols ${o[1]}-${o[1]+3})</option>`).join("");
 ["win", "sort", "size"].forEach(id => el(id).addEventListener("change", id === "size" ? draw : refresh));
 if (el("seen")) el("seen").addEventListener("change", refresh);
+el("noempty").addEventListener("change", refresh);
 el("prev").onclick = () => { page--; draw(); window.scrollTo(0, el("browser").offsetTop); };
 el("next").onclick = () => { page++; draw(); window.scrollTo(0, el("browser").offsetTop); };
 if (D.hasFreq) el("sort").value = "fhi";
@@ -484,6 +512,7 @@ White disc = own man, black disc = opponent man. The orange frame marks the 4x4 
 <label>Window <select id="win"></select></label>
 <label>Per page <select id="size"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></label>
 {freq_ctl}
+<label><input type="checkbox" id="noempty"> hide empty windows</label>
 <button id="prev">&larr; previous</button><button id="next">next &rarr;</button><span id="info"></span>
 </div>
 <div class="grid" id="grid"></div>
