@@ -207,22 +207,28 @@ def colour(v, vmax):
     return "#%02x%02x%02x" % c
 
 
-def svg_pattern(rec, per_row, cell=22):
+def svg_pattern(rec, per_row, cell=15):
+    """the whole board, with the pattern's 4x4 window highlighted and the rest dimmed"""
+    width = 2 * per_row
     sq = rec["squares"]
-    r0 = min(rc(d, per_row)[0] for d in sq)
-    c0 = min(rc(d, per_row)[1] for d in sq)
-    parts = [f'<svg width="{4 * cell}" height="{4 * cell}" viewBox="0 0 {4 * cell} {4 * cell}">']
-    for r in range(4):
-        for c in range(4):
-            dark = (r0 + r + c0 + c) % 2 == 1
-            parts.append(f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="{"#8a7a68" if dark else "#efe6d6"}"/>')
+    r0, c0 = rec["origin"]
+    size = width * cell
+    parts = [f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}">']
+    for r in range(width):
+        for c in range(width):
+            dark = (r + c) % 2 == 1
+            inside = r0 <= r < r0 + 4 and c0 <= c < c0 + 4
+            fill = ("#8a7a68" if dark else "#efe6d6") if inside else ("#c9c3ba" if dark else "#f3f0ea")
+            parts.append(f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="{fill}"/>')
     for k, d in enumerate(rec["digits"]):
         if d == 0:
             continue
         r, c = rc(sq[k], per_row)
-        cx, cy = (c - c0 + 0.5) * cell, (r - r0 + 0.5) * cell
+        cx, cy = (c + 0.5) * cell, (r + 0.5) * cell
         fill, stroke = ("#fafafa", "#222") if d == 1 else ("#1a1a1a", "#eee")
-        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{cell * 0.38}" fill="{fill}" stroke="{stroke}" stroke-width="1.5"/>')
+        parts.append(f'<circle cx="{cx}" cy="{cy}" r="{cell * 0.38}" fill="{fill}" stroke="{stroke}" stroke-width="1.2"/>')
+    parts.append(f'<rect x="{c0 * cell + 1}" y="{r0 * cell + 1}" width="{4 * cell - 2}" height="{4 * cell - 2}" fill="none" stroke="#d6601c" stroke-width="2"/>')
+    parts.append(f'<rect x="0.5" y="0.5" width="{size - 1}" height="{size - 1}" fill="none" stroke="#777"/>')
     parts.append("</svg>")
     return "".join(parts)
 
@@ -282,7 +288,7 @@ body{{font:14px system-ui,sans-serif;margin:24px;color:#222;background:#fff;max-
 h1{{font-size:20px}} h2{{margin-top:32px;font-size:17px}} h3{{font-size:13px;margin:0 0 6px}}
 .note{{max-width:900px;color:#444;line-height:1.45}}
 .hms{{display:flex;flex-wrap:wrap;gap:24px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}}
 .pat{{text-align:center;padding:6px;border:1px solid #ddd;border-radius:6px}}
 .rk{{font-size:11px;color:#777;text-align:left}} .val{{font-weight:600;font-size:15px}} .win{{font-size:10px;color:#777}}
 .legend span{{display:inline-block;width:14px;height:14px;vertical-align:middle;margin:0 4px 0 12px}}
@@ -294,7 +300,7 @@ its summed vectors, so values depend on the other windows; treat them as guides,
 equally, so rare states can rank high. Heatmap numbers are the same unit.</p>
 <p class="legend">Colour scale: <span style="background:{colour(-1, 1)}"></span>bad for side to move
 <span style="background:{colour(0, 1)}"></span>neutral <span style="background:{colour(1, 1)}"></span>good.
-White disc = own man, black disc = opponent man. Caption: window number, rows, columns (row 0 is the opponent's back rank).</p>
+White disc = own man, black disc = opponent man. The orange frame marks the 4x4 window the pattern was read from; the rest of the board is dimmed and not part of the pattern (row 0 at the top is the opponent's back rank). Each window position has its own table, so the same shape in another window is a separate entry.</p>
 <h2>Where patterns are better on average</h2><div class="hms">{heats}</div>
 <h2>{top} best-rated patterns</h2>{pattern_grid(best, per_row, vmax)}
 <h2>{top} worst-rated patterns</h2>{pattern_grid(worst, per_row, vmax)}
