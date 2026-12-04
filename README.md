@@ -22,7 +22,7 @@ variants.
 | `engine/tools/` | `perft` (move counts, random games), `difftest` (10 x 10 rules check), `bookdump`, `datagen`, `trainer`, `match72`, and the Python helpers `check_walk.py` and `transfer_net.py` |
 | `engine/tools/legacy/` | the original Scan pattern evaluation, only used for the first round of training labels |
 | `rules/` | independent Python reference of the rules (`frisian_ref.py`, with the Maleys rules behind a flag), an array-based C++ move generator for 10 and 12 (`movegen.cpp`), hand-checked positions |
-| `tools/visualize_patterns.py` | draws the best and worst rated patterns of a network and per-square heatmaps (`python3 tools/visualize_patterns.py [--variant frisian8|frisian10|frisian12|maleys10]`, numpy only, writes HTML) |
+| `tools/visualize_patterns.py` | draws the best and worst rated patterns of a network and per-square heatmaps (`python3 tools/visualize_patterns.py [--pdn games.pdn] [--variant frisian8|frisian10|frisian12|maleys10]`, numpy only, writes HTML) |
 | `tests/run_all.sh` | all the checks below |
 | `tools/hub_match_patch/` | changes to the hub_match tool (random start positions from a book) |
 | `docs/` | the 10 x 10 project's README and release notes |

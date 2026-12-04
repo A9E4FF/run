@@ -35,7 +35,9 @@ Heatmaps (per square, same units):
 
 import argparse
 import html
+import json
 import os
+import re
 import sys
 
 import numpy as np
@@ -121,7 +123,7 @@ def start_state_index(squares, per_row, rows):
     return idx
 
 
-def analyse(net, variant, reference, max_pieces, skip_promo_rows=False):
+def analyse(net, variant, reference, max_pieces, skip_promo_rows=False, all_states=False, freq=None):
     cfg = VARIANTS[variant]
     width = cfg["width"]
     per_row = width // 2
@@ -155,10 +157,13 @@ def analyse(net, variant, reference, max_pieces, skip_promo_rows=False):
             legal &= ~((dig[:, rows == 1] == 1).any(axis=1))
             legal &= ~((dig[:, rows == width - 2] == 2).any(axis=1))
         legal &= np.abs(table[w]).sum(axis=1) > 0                    # never trained
+        if all_states:                                               # every one of the 3^8 states
+            legal = np.ones(CONFIGS, dtype=bool)
         base = s_ref - table[w, ref_idx[w]]
         vals = np.clip(base[None, :] + table[w], 0.0, 1.0) @ out - f_ref
         for i in np.nonzero(legal)[0]:
-            records.append(dict(window=w, index=int(i), value=float(vals[i]) * 100.0, squares=sq, digits=dig[i]))
+            records.append(dict(window=w, index=int(i), value=float(vals[i]) * 100.0, squares=sq, digits=dig[i],
+                                freq=(freq or {}).get((w, int(i)), 0)))
 
     # heatmaps
     sums = {k: np.zeros(board) for k in ("own", "opp", "any")}
@@ -174,6 +179,18 @@ def analyse(net, variant, reference, max_pieces, skip_promo_rows=False):
                 cnts[kk][s] += 1
     heat = {k: np.where(cnts[k] > 0, sums[k] / np.maximum(cnts[k], 1), np.nan) for k in sums}
 
+    # frequency-weighted maps (only with a PDN): where the pieces of real games sit, and how those patterns rate
+    if freq:
+        for key, who in (("own_w", 1), ("opp_w", 2)):
+            num, den = np.zeros(board), np.zeros(board)
+            for rec in records:
+                if rec["freq"]:
+                    for k, d in enumerate(rec["digits"]):
+                        if d == who:
+                            num[rec["squares"][k]] += rec["value"] * rec["freq"]
+                            den[rec["squares"][k]] += rec["freq"]
+            heat[key] = np.where(den > 0, num / np.maximum(den, 1), np.nan)
+
     # own-man heat minus its row mean: shows file/centre effects apart from advancement
     for key in ("own", "opp"):
         rel = heat[key].copy()
@@ -188,6 +205,106 @@ def analyse(net, variant, reference, max_pieces, skip_promo_rows=False):
     heat["king_opp"] = -(np.clip(s_ref[None, :] + net["king"].astype(np.float64)[board:], 0.0, 1.0) @ out - f_ref) * 100.0
     return dict(records=records, heat=heat, origins=origins, width=width, per_row=per_row, board=board,
                 f_ref=f_ref * 100.0, reference=reference)
+
+
+# ---------------------------------------------------------------- PDN import
+
+MOVE_RE = re.compile(r"^(\d+)([-xX:]\d+)+$")
+
+
+def pdn_games(text):
+    """yield (tags, [move tokens]) for each game of a PDN file"""
+    games, tags, body = [], {}, []
+
+    def flush():
+        if body or tags:
+            games.append((dict(tags), " ".join(body)))
+
+    state_body = False
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            if state_body:
+                flush()
+                tags, body, state_body = {}, [], False
+            m = re.match(r'\[(\w+)\s+"(.*)"\]', line)
+            if m:
+                tags[m.group(1)] = m.group(2)
+        elif line:
+            state_body = True
+            body.append(line)
+    flush()
+    out = []
+    for tags, body in games:
+        body = re.sub(r"\{[^}]*\}", " ", body)          # comments
+        body = re.sub(r";[^\n]*", " ", body)
+        while True:                                          # variations (possibly nested)
+            new = re.sub(r"\([^()]*\)", " ", body)
+            if new == body:
+                break
+            body = new
+        toks = [t for t in body.replace("x", "x").split() if MOVE_RE.match(t.replace("X", "x").replace(":", "x"))]
+        out.append((tags, toks))
+    return out
+
+
+def count_pdn(path, variant, origins, per_row, board, width):
+    """count window states over all positions of all games (each position counts once per window)"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "rules"))
+    import frisian_ref as fr
+    fr.MALEYS = variant == "maleys10"
+
+    wsq = [window_squares(r0, c0, per_row, board) for (r0, c0) in origins]
+    counts = {}
+    n_pos = n_ok = 0
+    skipped = []
+    text = open(path, encoding="utf-8", errors="replace").read()
+
+    def tally(pos):
+        nonlocal n_pos
+        n_pos += 1
+        flip = pos.side == fr.BLACK
+        view = [0] * board  # 0 empty, 1 own man, 2 opponent man (kings are not part of the windows)
+        for (r, c), piece in pos.board.items():
+            if piece[1] != "m":
+                continue
+            d = r * per_row + c // 2
+            if flip:
+                d = board - 1 - d
+            view[d] = 1 if piece[0] == pos.side else 2
+        for w, sq in enumerate(wsq):
+            idx = 0
+            for k, d in enumerate(sq):
+                idx += view[d] * 3 ** k
+            counts[(w, idx)] = counts.get((w, idx), 0) + 1
+
+    for gi, (tags, toks) in enumerate(pdn_games(text), 1):
+        if "FEN" in tags or "SetUp" in tags and tags["SetUp"] == "1":
+            skipped.append((gi, "starts from a FEN position"))
+            continue
+        pos = fr.start_position(width)
+        seq = [pos]
+        bad = None
+        for t in toks:
+            nums = [int(x) for x in re.split(r"[-xX:]", t)]
+            moves = fr.legal_moves(pos)
+            cand = [m for m in moves if pos.num(m[0]) == nums[0] and pos.num(m[1]) == nums[-1]]
+            if len(nums) > 2:  # intermediate squares given: prefer a capture that removes exactly this count
+                better = [m for m in cand if len(m[2]) == len(nums) - 1]
+                cand = better or cand
+            if not cand:
+                bad = f"illegal or unreadable move {t} at ply {len(seq)}"
+                break
+            pos = fr.apply_move(pos, cand[0])
+            seq.append(pos)
+        if bad:
+            skipped.append((gi, bad))
+            if len(seq) < 2:
+                continue
+        for q in seq:  # positions up to the failure still count
+            tally(q)
+        n_ok += 1
+    return counts, n_pos, n_ok, skipped
 
 
 # ---------------------------------------------------------------- rendering
@@ -248,26 +365,65 @@ def svg_heat(values, width, per_row, vmax, cell=44):
     return "".join(parts)
 
 
-def pattern_grid(recs, per_row, vmax):
-    out = ['<div class="grid">']
-    for rank, rec in enumerate(recs, 1):
-        r0, c0 = rec["origin"]
-        out.append(
-            f'<div class="pat"><div class="rk">#{rank}</div>{svg_pattern(rec, per_row)}'
-            f'<div class="val" style="color:{"#b04a10" if rec["value"] > 0 else "#1f5f9f"}">{rec["value"]:+.1f}</div>'
-            f'<div class="win">w{rec["window"]} r{r0}-{r0 + 3} c{c0}-{c0 + 3}</div></div>')
-    out.append("</div>")
-    return "".join(out)
+PAGE_JS = r"""
+const D = __DATA__;
+const N = D.width, PR = N / 2, CELL = 15;
+const el = id => document.getElementById(id);
+const order = []; let list = [], page = 0;
+
+function decode(w, idx) {  // digits of the state, in the window's square order: 0 empty, 1 own, 2 opponent
+  const d = []; for (let k = 0; k < 8; k++) { d.push(idx % 3); idx = Math.floor(idx / 3); } return d;
+}
+function card(i, rank) {
+  const w = D.W[i], [r0, c0] = D.origins[w], dg = decode(w, D.I[i]), sq = D.wsq[w];
+  let s = `<svg width="${N*CELL}" height="${N*CELL}" viewBox="0 0 ${N*CELL} ${N*CELL}">`;
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const dark = (r + c) % 2 === 1, inside = r >= r0 && r < r0 + 4 && c >= c0 && c < c0 + 4;
+    const f = inside ? (dark ? "#8a7a68" : "#efe6d6") : (dark ? "#c9c3ba" : "#f3f0ea");
+    s += `<rect x="${c*CELL}" y="${r*CELL}" width="${CELL}" height="${CELL}" fill="${f}"/>`;
+  }
+  dg.forEach((d, k) => { if (!d) return; const [r, c] = sq[k];
+    s += `<circle cx="${(c+.5)*CELL}" cy="${(r+.5)*CELL}" r="${CELL*.38}" fill="${d===1?"#fafafa":"#1a1a1a"}" stroke="${d===1?"#222":"#eee"}" stroke-width="1.2"/>`; });
+  s += `<rect x="${c0*CELL+1}" y="${r0*CELL+1}" width="${4*CELL-2}" height="${4*CELL-2}" fill="none" stroke="#d6601c" stroke-width="2"/>`;
+  s += `<rect x=".5" y=".5" width="${N*CELL-1}" height="${N*CELL-1}" fill="none" stroke="#777"/></svg>`;
+  const v = D.V[i], fr = D.F[i];
+  const freq = D.hasFreq ? `<div class="win">seen ${fr.toLocaleString()}x (${(100*fr/D.nPos).toFixed(2)}% of positions)</div>` : "";
+  return `<div class="pat"><div class="rk">#${rank.toLocaleString()}</div>${s}<div class="val" style="color:${v>0?"#b04a10":"#1f5f9f"}">${v>0?"+":""}${v.toFixed(1)}</div><div class="win">w${w} r${r0}-${r0+3} c${c0}-${c0+3}</div>${freq}</div>`;
+}
+function refresh() {
+  const wsel = el("win").value, seen = el("seen") && el("seen").checked, sort = el("sort").value;
+  list = [];
+  for (let i = 0; i < D.W.length; i++) {
+    if (wsel !== "all" && D.W[i] !== +wsel) continue;
+    if (seen && !D.F[i]) continue;
+    list.push(i);
+  }
+  const key = { vhi: i => -D.V[i], vlo: i => D.V[i], fhi: i => -D.F[i], flo: i => D.F[i] }[sort];
+  list.sort((a, b) => key(a) - key(b) || a - b);
+  page = 0; draw();
+}
+function draw() {
+  const size = +el("size").value, pages = Math.max(1, Math.ceil(list.length / size));
+  page = Math.min(page, pages - 1);
+  const from = page * size;
+  el("grid").innerHTML = list.slice(from, from + size).map((i, k) => card(i, from + k + 1)).join("");
+  el("info").textContent = `${list.length.toLocaleString()} patterns, page ${page+1} of ${pages}`;
+  el("prev").disabled = page === 0; el("next").disabled = page >= pages - 1;
+}
+el("win").innerHTML = `<option value="all">all windows</option>` + D.origins.map((o, w) => `<option value="${w}">window ${w} (rows ${o[0]}-${o[0]+3}, cols ${o[1]}-${o[1]+3})</option>`).join("");
+["win", "sort", "size"].forEach(id => el(id).addEventListener("change", id === "size" ? draw : refresh));
+if (el("seen")) el("seen").addEventListener("change", refresh);
+el("prev").onclick = () => { page--; draw(); window.scrollTo(0, el("browser").offsetTop); };
+el("next").onclick = () => { page++; draw(); window.scrollTo(0, el("browser").offsetTop); };
+if (D.hasFreq) el("sort").value = "fhi";
+refresh();
+"""
 
 
-def build_html(res, variant, top):
+def build_html(res, variant, pdn_info=None):
     recs = res["records"]
-    for r in recs:
-        r["origin"] = res["origins"][r["window"]]
-    order = sorted(recs, key=lambda r: r["value"])
-    worst, best = order[:top], order[::-1][:top]
     per_row, width = res["per_row"], res["width"]
-    vmax = max(abs(best[0]["value"]), abs(worst[0]["value"]), 1e-9)
+    has_freq = bool(res.get("freq"))
 
     heat = res["heat"]
     hv = np.concatenate([heat[k][~np.isnan(heat[k])] for k in ("own", "opp", "any", "king")])
@@ -280,7 +436,25 @@ def build_html(res, variant, top):
               ("opp_rel", "Opponent man, minus row average (files / centre only)"),
               ("any", "Any piece on square (mean pattern value)"),
               ("king", "Own king on square (king table)")]
+    if has_freq:
+        titles += [("own_w", "Own man, mean value weighted by how often the pattern occurs in the PDN"),
+                   ("opp_w", "Opponent man, mean value weighted by how often the pattern occurs in the PDN")]
     heats = "".join(f'<div class="hm"><h3>{html.escape(t)}</h3>{svg_heat(heat[k], width, per_row, rel_max if k.endswith("_rel") else hmax)}</div>' for k, t in titles)
+
+    wsq = []
+    for (r0, c0) in res["origins"]:
+        wsq.append([list(rc(d, per_row)) for d in window_squares(r0, c0, per_row, res["board"])])
+    data = dict(width=width, origins=res["origins"], wsq=wsq, hasFreq=has_freq, nPos=res.get("n_pos", 0),
+                W=[r["window"] for r in recs], I=[r["index"] for r in recs],
+                V=[round(r["value"], 1) for r in recs], F=[r["freq"] for r in recs])
+    js = PAGE_JS.replace("__DATA__", json.dumps(data, separators=(",", ":")))
+
+    freq_opts = ""
+    freq_ctl = ""
+    if has_freq:
+        freq_opts = '<option value="fhi">most common first</option><option value="flo">least common first</option>'
+        freq_ctl = '<label><input type="checkbox" id="seen"> only patterns that occur in the PDN</label>'
+    pdn_note = f"<p class=\"note\">{html.escape(pdn_info)}</p>" if pdn_info else ""
 
     return f"""<!doctype html><html><head><meta charset="utf-8"><title>rún pattern evaluation: {variant}</title>
 <style>
@@ -288,22 +462,32 @@ body{{font:14px system-ui,sans-serif;margin:24px;color:#222;background:#fff;max-
 h1{{font-size:20px}} h2{{margin-top:32px;font-size:17px}} h3{{font-size:13px;margin:0 0 6px}}
 .note{{max-width:900px;color:#444;line-height:1.45}}
 .hms{{display:flex;flex-wrap:wrap;gap:24px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-top:12px}}
 .pat{{text-align:center;padding:6px;border:1px solid #ddd;border-radius:6px}}
 .rk{{font-size:11px;color:#777;text-align:left}} .val{{font-weight:600;font-size:15px}} .win{{font-size:10px;color:#777}}
 .legend span{{display:inline-block;width:14px;height:14px;vertical-align:middle;margin:0 4px 0 12px}}
+.ctl{{display:flex;flex-wrap:wrap;gap:14px;align-items:center}} select,button{{font:inherit;padding:3px 6px}}
 </style></head><body>
 <h1>rún pattern evaluation, {variant} ({width}x{width})</h1>
 <p class="note">Values are in hundredths of a man for the side to move (white discs; they move up the board), measured in the
 context of the {res["reference"]} position: how much the net output changes when a 4x4 window is swapped for this pattern. The net clips
-its summed vectors, so values depend on the other windows; treat them as guides, not exact numbers. Every reachable window state counts
-equally, so rare states can rank high. Heatmap numbers are the same unit.</p>
+its summed vectors, so values depend on the other windows; treat them as guides, not exact numbers. Unless a PDN is loaded, every reachable
+window state counts equally, so rare states can rank high. Heatmap numbers are the same unit.</p>
+{pdn_note}
 <p class="legend">Colour scale: <span style="background:{colour(-1, 1)}"></span>bad for side to move
 <span style="background:{colour(0, 1)}"></span>neutral <span style="background:{colour(1, 1)}"></span>good.
 White disc = own man, black disc = opponent man. The orange frame marks the 4x4 window the pattern was read from; the rest of the board is dimmed and not part of the pattern (row 0 at the top is the opponent's back rank). Each window position has its own table, so the same shape in another window is a separate entry.</p>
 <h2>Where patterns are better on average</h2><div class="hms">{heats}</div>
-<h2>{top} best-rated patterns</h2>{pattern_grid(best, per_row, vmax)}
-<h2>{top} worst-rated patterns</h2>{pattern_grid(worst, per_row, vmax)}
+<h2 id="browser">All patterns</h2>
+<div class="ctl">
+<label>Rank by <select id="sort"><option value="vhi">value, best first</option><option value="vlo">value, worst first</option>{freq_opts}</select></label>
+<label>Window <select id="win"></select></label>
+<label>Per page <select id="size"><option>50</option><option selected>100</option><option>250</option><option>500</option></select></label>
+{freq_ctl}
+<button id="prev">&larr; previous</button><button id="next">next &rarr;</button><span id="info"></span>
+</div>
+<div class="grid" id="grid"></div>
+<script>{js}</script>
 </body></html>"""
 
 
@@ -328,6 +512,12 @@ def print_text(res, top):
             r0, c0 = res["origins"][rec["window"]]
             print(f"#{rank:<3} {rec['value']:+7.1f}  window {rec['window']} (rows {r0}-{r0 + 3}, cols {c0}-{c0 + 3})  " +
                   " | ".join(ascii_pattern(rec, per_row)))
+    if any(r["freq"] for r in recs):
+        print(f"\nMOST COMMON {min(top, 20)} in the PDN")
+        for rank, rec in enumerate(sorted(recs, key=lambda r: -r["freq"])[:min(top, 20)], 1):
+            r0, c0 = res["origins"][rec["window"]]
+            print(f"#{rank:<3} seen {rec['freq']:6d}x  value {rec['value']:+7.1f}  window {rec['window']} (rows {r0}-{r0 + 3}, cols {c0}-{c0 + 3})  " +
+                  " | ".join(ascii_pattern(rec, per_row)))
     print("\nMean pattern value per square, own man on it (rows top to bottom):")
     w = res["width"]
     for r in range(w):
@@ -348,11 +538,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--variant", default="frisian10", choices=sorted(list(VARIANTS) + list(NO_NET)))
     ap.add_argument("--net", help="network file (default: the variant's file under engine/data)")
-    ap.add_argument("--top", type=int, default=100, help="patterns in each ranking (default 100)")
+    ap.add_argument("--top", type=int, default=100, help="patterns per ranking in the text output (default 100); the HTML lists all")
     ap.add_argument("--reference", choices=("start", "empty"), default="start")
     ap.add_argument("--max-pieces", type=int, default=8, help="skip window states with more pieces than this (default 8 = all)")
     ap.add_argument("--skip-promo-rows", action="store_true",
                     help="leave out states with a man one step from promotion (they dominate the extremes)")
+    ap.add_argument("--pdn", help="PDN file: count how often each window state occurs in its games (every position counts once per window)")
+    ap.add_argument("--all-states", action="store_true", help="include all 3^8 states per window, also unreachable or untrained ones")
     ap.add_argument("-o", "--output", default=None, help="HTML file (default: patterns_<variant>.html)")
     args = ap.parse_args()
 
@@ -362,11 +554,25 @@ def main():
     path = args.net or os.path.join(here, "..", cfg["file"])
     width = cfg["width"]
     net = load_net(path, cfg["windows"], width * width // 2)
-    res = analyse(net, args.variant, args.reference, args.max_pieces, args.skip_promo_rows)
+    freq, pdn_info, n_pos = None, None, 0
+    if args.pdn:
+        per_row = width // 2
+        freq, n_pos, n_ok, skipped = count_pdn(args.pdn, args.variant, window_origins(width), per_row, width * per_row, width)
+        pdn_info = (f"Frequencies from {os.path.basename(args.pdn)}: {n_ok} games, {n_pos:,} positions"
+                    + (f"; {len(skipped)} game(s) skipped or cut short" if skipped else "") + ".")
+        print(pdn_info)
+        for gi, why in skipped[:10]:
+            print(f"  game {gi}: {why}")
+    res = analyse(net, args.variant, args.reference, args.max_pieces, args.skip_promo_rows, args.all_states, freq)
+    res["freq"], res["n_pos"] = bool(freq), n_pos
+    if freq:
+        shown = sum(r["freq"] for r in res["records"])
+        total = sum(freq.values())
+        print(f"{shown / total:.1%} of the counted window states are among the ranked patterns")
     print_text(res, args.top)
     out = args.output or f"patterns_{args.variant}.html"
     with open(out, "w", encoding="utf-8") as fh:
-        fh.write(build_html(res, args.variant, args.top))
+        fh.write(build_html(res, args.variant, pdn_info))
     print(f"\nwrote {out}")
 
 
