@@ -3,7 +3,7 @@
 usage: build_spar.py --ft PATH/Frisian_Trainer (single-file-html branch) --net PATH/eval_frisian10.net --out sparring.html"""
 import argparse, base64, gzip, json, os
 ap = argparse.ArgumentParser()
-ap.add_argument('--ft', required=True); ap.add_argument('--net', required=True); ap.add_argument('--out', default='sparring.html')
+ap.add_argument('--ft', required=True); ap.add_argument('--net', required=True); ap.add_argument('--book', default=''); ap.add_argument('--out', default='sparring.html')
 a = ap.parse_args()
 HERE = os.path.dirname(os.path.abspath(__file__))
 rd = lambda p: open(p, encoding='utf-8').read()
@@ -35,7 +35,7 @@ page = '''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name=
 <script id="wasm-b64" type="text/plain">%s</script>
 <script id="net-b64" type="text/plain">%s</script>
 <script id="worker-src" type="text/plain">%s</script>
-<script>window.PIECES=%s;</script>
+<script>window.PIECES=%s;</script><script>%s</script>
 <script>%s</script>
 <script>%s</script>
 <script>
@@ -43,6 +43,6 @@ page = '''<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name=
  try{await Spar.startWorker(dec(document.getElementById('wasm-b64').textContent.trim()),dec(document.getElementById('net-b64').textContent.trim()));
  document.getElementById('b-new').disabled=false;Spar.newGame('w');setInterval(()=>fetch('/ping').catch(()=>{}),5000);}catch(e){document.getElementById('msg').textContent='Engine failed to load: '+e.message}})();
 </script></body></html>''' % (css, b64(gz(os.path.join(a.ft, 'html', 'scan.wasm'))), b64(gz(a.net)),
-        esc(rd(os.path.join(a.ft, 'html', 'worker.js'))), json.dumps(pieces), esc(rd(os.path.join(a.ft, 'html', 'rules.js'))), esc(rd(os.path.join(HERE, 'spar.js'))))
+        esc(rd(os.path.join(a.ft, 'html', 'worker.js'))), json.dumps(pieces), (rd(a.book) if a.book else ''), esc(rd(os.path.join(a.ft, 'html', 'rules.js'))), esc(rd(os.path.join(HERE, 'spar.js'))))
 open(a.out, 'w', encoding='utf-8').write(page)
 print('wrote', a.out, round(os.path.getsize(a.out) / 1e6, 1), 'MB')

@@ -4,11 +4,37 @@
   const START_FEN = 'W:W31-50:B1-20', DEPTH = 12;
   // Mixture sampler fitted on ~14,000 human moves (see humanlike/mix.py). Per phase: [T1, T2, w]
   // = [temperature of the careful part, temperature of the loose part, weight of the loose part].
-  const PARAMS = {end: [0.2, 3, 0.65], mid: [0.2, 3, 0.5], open: [0.2, 2, 0.5]};
+  const PARAMS = {end: [0.2, 6, 0.65], mid: [0.2, 6, 0.5], open: [0.2, 3, 0.5]};   // refitted with the no-gift filter on
   const lerp = (x, xs, ys) => { if (x <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i-1] + (ys[i]-ys[i-1]) * (x-xs[i-1]) / (xs[i]-xs[i-1]); return ys[ys.length-1]; };
   const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.35, 1.15, 0.85, 0.85, 0.7]);
   const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.5, 1.25, 1.0, 0.8, 0.65]);
   const CAP = 9;
+  // Giving away pieces for nothing: net material of the forced capture sequence after a move (men 1, kings 2.5).
+  const cval = (pos, m) => m[2].reduce((t, k) => t + (pos.board.get(k)[1] === 'k' ? 2.5 : 1), 0);
+  function qgain(pos, d) {                      // material the side to move wins by its mandatory captures, with best play
+    const ms = R.legalMoves(pos);
+    if (!ms.length || !ms[0][2].length || d > 12) return 0;
+    let best = -1e9;
+    for (const m of ms) best = Math.max(best, cval(pos, m) - qgain(R.applyMove(pos, m), d + 1));
+    return best;
+  }
+  const netOf = (pos, m) => cval(pos, m) - qgain(R.applyMove(pos, m), 0);
+  // drop moves that lose >= 0.5 of material in the forced sequence unless rún scores them within 0.3 of its best move
+  function noGift(pos, scored) {
+    const cl = x => Math.max(-9, Math.min(9, x)), best = Math.max(...scored.map(x => cl(x.s)));
+    const keep = scored.filter(x => !(best - cl(x.s) > 0.3 && netOf(pos, x.mv) <= -0.5));
+    return keep.length ? keep : scored;
+  }
+  // opening book: first BOOK_PLIES moves by frequency; deeper for stronger settings
+  const bookPlies = e => Math.round(lerp(e, [1400, 2200], [4, 10]) / 2) * 2;
+  function bookMove(pos, ply, elo) {
+    if (g.offBook || typeof OPENING_BOOK === 'undefined' || ply >= bookPlies(elo)) return null;
+    const ent = OPENING_BOOK.book[R.toHub(pos)];
+    if (!ent) { g.offBook = true; return null; }
+    let tot = ent.reduce((t, x) => t + x[1], 0), u = Math.random() * tot;
+    for (const [hub, c] of ent) { u -= c; if (u <= 0) return R.parseHubMove(pos, hub); }
+    return R.parseHubMove(pos, ent[0][0]);
+  }
   function sample(pos, scored, elo) {         // scored: [{mv, s}] with s from the mover's side, in pawns
     const n = R.counts(pos), pcs = n.wm + n.wk + n.bm + n.bk;
     const [T1, T2, w0] = PARAMS[pcs < 14 ? 'end' : pcs < 24 ? 'mid' : 'open'];
@@ -38,7 +64,7 @@
   function newGame(colour) {
     token++;
     if (colour === 'r') colour = Math.random() < 0.5 ? 'w' : 'b';
-    g = {user: colour, moves: [], pos: startPos, hist: [], over: null, seen: {}, kingsOnly: 0, elo: +$('elo').value, startedAt: new Date()};
+    g = {user: colour, moves: [], pos: startPos, hist: [], over: null, offBook: false, seen: {}, kingsOnly: 0, elo: +$('elo').value, startedAt: new Date()};
     flipped = colour === 'b'; sel = null; busy = false;
     bump(); render(); maybeEngine();
   }
@@ -68,7 +94,9 @@
     const t0 = performance.now();
     const moves = R.legalMoves(g.pos);
     let pick;
+    const bk = moves.length > 1 ? bookMove(g.pos, g.moves.length, g.elo) : null;
     if (moves.length === 1) pick = moves[0];
+    else if (bk) pick = bk;
     else {
       const hubs = g.moves.map(R.moveHub), scored = [];
       for (const m of moves) {
@@ -78,7 +106,7 @@
         if (my !== token) return;
         scored.push({mv: m, s: -(r.score || 0)});
       }
-      pick = sample(g.pos, scored, g.elo).mv;
+      pick = sample(g.pos, noGift(g.pos, scored), g.elo).mv;
     }
     const wait = 450 - (performance.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait));
     if (my !== token) return;
