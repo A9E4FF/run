@@ -4,10 +4,11 @@
   const START_FEN = 'W:W31-50:B1-20', DEPTH = 12;
   // Mixture sampler fitted on ~14,000 human moves (see humanlike/mix.py). Per phase: [T1, T2, w]
   // = [temperature of the careful part, temperature of the loose part, weight of the loose part].
-  const PARAMS = {end: [0.2, 6, 0.65], mid: [0.2, 6, 0.5], open: [0.2, 3, 0.5]};   // refitted with the no-gift filter on
+  const PARAMS = {end: [0.45, 6, 0.65], mid: [0.2, 4, 0.5], open: [0.2, 4, 0.35]};   // refit on 41,000 positions with the no-gift filter and style weights
+  const BETA = {end: [0.931, 0.470, 0.016, -0.856], mid: [1.272, 0.043, 0.461, -0.963], open: [0.946, 0.152, 1.145, -0.418]};   // log-weights for: same piece again, quiet exchange offer, backward man capture, move from 47/50 (1/4)
   const lerp = (x, xs, ys) => { if (x <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i-1] + (ys[i]-ys[i-1]) * (x-xs[i-1]) / (xs[i]-xs[i-1]); return ys[ys.length-1]; };
-  const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.35, 1.15, 0.85, 0.85, 0.7]);
-  const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.5, 1.25, 1.0, 0.8, 0.65]);
+  const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.6, 1.4, 1.0, 1.0, 1.0]);
+  const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.0, 1.0, 1.0, 0.6, 0.5]);
   const CAP = 9;
   // Giving away pieces for nothing: net material of the forced capture sequence after a move (men 1, kings 2.5).
   const cval = (pos, m) => m[2].reduce((t, k) => t + (pos.board.get(k)[1] === 'k' ? 2.5 : 1), 0);
@@ -35,6 +36,18 @@
     for (const [hub, c] of ent) { u -= c; if (u <= 0) return R.parseHubMove(pos, hub); }
     return R.parseHubMove(pos, ent[0][0]);
   }
+  // style features of a candidate move: [same piece as my previous move, quiet exchange offer, backward man capture, back-rank man leaves]
+  const BACKSQ = {w: [47, 50], b: [1, 4]};
+  function styleFeat(pos, m, prevEnd) {
+    const side = pos.side, piece = pos.board.get(m[0]), cap = m[2].length > 0;
+    const same = prevEnd !== null && m[0] === prevEnd ? 1 : 0;
+    let xo = 0;
+    if (!cap) { const net = netOf(pos, m); if (Math.abs(net) < 0.01 && R.legalMoves(R.applyMove(pos, m)).some(x => x[2].length)) xo = 1; }
+    let bc = 0;
+    if (cap && piece[1] === 'm') bc = (side === 'w' ? R.rowOf(m[1]) > R.rowOf(m[0]) : R.rowOf(m[1]) < R.rowOf(m[0])) ? 1 : 0;
+    const back = !cap && piece[1] === 'm' && BACKSQ[side].includes(R.numOf(m[0])) ? 1 : 0;
+    return [same, xo, bc, back];
+  }
   function sample(pos, scored, elo) {         // scored: [{mv, s}] with s from the mover's side, in pawns
     const n = R.counts(pos), pcs = n.wm + n.wk + n.bm + n.bk;
     const [T1, T2, w0] = PARAMS[pcs < 14 ? 'end' : pcs < 24 ? 'mid' : 'open'];
@@ -43,7 +56,9 @@
     const a = scored.map(x => Math.exp(-(best - Math.max(-CAP, Math.min(CAP, x.s))) / T1));
     const c = scored.map(x => Math.exp(-(best - Math.max(-CAP, Math.min(CAP, x.s))) / t2));
     const za = a.reduce((p, q) => p + q, 0), zc = c.reduce((p, q) => p + q, 0);
-    const p = scored.map((_, i) => (1 - w) * a[i] / za + w * c[i] / zc);
+    const prevEnd = g.moves.length >= 2 ? g.moves[g.moves.length - 2][1] : null, beta = BETA[pcs < 14 ? 'end' : pcs < 24 ? 'mid' : 'open'];
+    let p = scored.map((x, i) => ((1 - w) * a[i] / za + w * c[i] / zc) * Math.exp(styleFeat(pos, x.mv, prevEnd).reduce((t, f, k) => t + f * beta[k], 0)));
+    const zp = p.reduce((t, q) => t + q, 0); p = p.map(q => q / zp);
     let u = Math.random();
     for (let i = 0; i < p.length; i++) { u -= p[i]; if (u <= 0) return scored[i]; }
     return scored[0];
