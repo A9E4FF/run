@@ -4,11 +4,11 @@
   const START_FEN = 'W:W31-50:B1-20', DEPTH = 12;
   // Mixture sampler fitted on ~14,000 human moves (see humanlike/mix.py). Per phase: [T1, T2, w]
   // = [temperature of the careful part, temperature of the loose part, weight of the loose part].
-  const PARAMS = {end: [0.45, 6, 0.65], mid: [0.2, 4, 0.5], open: [0.2, 4, 0.35]};   // refit on 41,000 positions with the no-gift filter and style weights
-  const BETA = {end: [0.931, 0.470, 0.016, -0.856], mid: [1.272, 0.043, 0.461, -0.963], open: [0.946, 0.152, 1.145, -0.418]};   // log-weights for: same piece again, quiet exchange offer, backward man capture, move from 47/50 (1/4)
+  const PARAMS = {end: [0.3, 6, 0.65], mid: [0.2, 4, 0.5], open: [0.2, 4, 0.35]};   // refit on 82,000 positions (1,597 games) with the no-gift filter and style weights
+  const BETA = {end: [0.926, 0.473, 0.136, -0.836], mid: [1.246, 0.052, 0.585, -0.982], open: [0.950, 0.165, 1.199, -0.445]};   // log-weights for: same piece again, quiet exchange offer, backward man capture, move from 47/50 (1/4)
   const lerp = (x, xs, ys) => { if (x <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i-1] + (ys[i]-ys[i-1]) * (x-xs[i-1]) / (xs[i]-xs[i-1]); return ys[ys.length-1]; };
-  const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.6, 1.4, 1.0, 1.0, 1.0]);
-  const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.0, 1.0, 1.0, 0.6, 0.5]);
+  const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.6, 1.4, 1.0, 0.8, 0.7]);
+  const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.4, 1.25, 1.0, 0.8, 0.7]);
   const CAP = 9;
   // Giving away pieces for nothing: net material of the forced capture sequence after a move (men 1, kings 2.5).
   const cval = (pos, m) => m[2].reduce((t, k) => t + (pos.board.get(k)[1] === 'k' ? 2.5 : 1), 0);
