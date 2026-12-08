@@ -4,11 +4,11 @@
   const START_FEN = 'W:W31-50:B1-20', DEPTH = 12;
   // Mixture sampler fitted on ~14,000 human moves (see humanlike/mix.py). Per phase: [T1, T2, w]
   // = [temperature of the careful part, temperature of the loose part, weight of the loose part].
-  const PARAMS = {end: [0.3, 6, 0.65], mid: [0.2, 4, 0.5], open: [0.2, 4, 0.35]};   // refit on 82,000 positions (1,597 games) with the no-gift filter and style weights
-  const BETA = {end: [0.926, 0.473, 0.136, -0.836], mid: [1.246, 0.052, 0.585, -0.982], open: [0.950, 0.165, 1.199, -0.445]};   // log-weights for: same piece again, quiet exchange offer, backward man capture, move from 47/50 (1/4)
+  const PARAMS = {end: [0.3, 6, 0.65], mid: [0.15, 4, 0.65], open: [0.3, 4, 0.35]};   // refit on 82,000 positions (1,597 games) with the no-gift filter and style weights
+  const BETA = {end: [0.916, 0.466, 0.135, -0.846, 0.228], mid: [1.190, -0.033, 0.850, -1.012, 3.955], open: [0.950, 0.156, 1.555, -0.420, 4.708]};   // log-weights for: same piece again, quiet exchange offer, backward man capture, move from 47/50 (1/4), change in sideways spread of own pieces
   const lerp = (x, xs, ys) => { if (x <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i-1] + (ys[i]-ys[i-1]) * (x-xs[i-1]) / (xs[i]-xs[i-1]); return ys[ys.length-1]; };
-  const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.6, 1.4, 1.0, 0.8, 0.7]);
-  const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.4, 1.25, 1.0, 0.8, 0.7]);
+  const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.4, 1.2, 1.0, 0.8, 0.7]);
+  const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [2.0, 2.0, 1.0, 0.8, 0.7]);
   const CAP = 9;
   // Giving away pieces for nothing: net material of the forced capture sequence after a move (men 1, kings 2.5).
   const cval = (pos, m) => m[2].reduce((t, k) => t + (pos.board.get(k)[1] === 'k' ? 2.5 : 1), 0);
@@ -46,7 +46,15 @@
     let bc = 0;
     if (cap && piece[1] === 'm') bc = (side === 'w' ? R.rowOf(m[1]) > R.rowOf(m[0]) : R.rowOf(m[1]) < R.rowOf(m[0])) ? 1 : 0;
     const back = !cap && piece[1] === 'm' && BACKSQ[side].includes(R.numOf(m[0])) ? 1 : 0;
-    return [same, xo, bc, back];
+    return [same, xo, bc, back, colSpread(R.applyMove(pos, m), side) - colSpread(pos, side)];
+  }
+  // sideways spread: mean distance of a side's pieces from the mean column of those pieces
+  function colSpread(pos, side) {
+    const cols = [];
+    for (const [k, v] of pos.board) if (v[0] === side) cols.push(R.colOf(k));
+    if (!cols.length) return 0;
+    const mean = cols.reduce((t, x) => t + x, 0) / cols.length;
+    return cols.reduce((t, x) => t + Math.abs(x - mean), 0) / cols.length;
   }
   function sample(pos, scored, elo) {         // scored: [{mv, s}] with s from the mover's side, in pawns
     const n = R.counts(pos), pcs = n.wm + n.wk + n.bm + n.bk;
