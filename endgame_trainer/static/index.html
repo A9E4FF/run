@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>rún · endgame trainer</title>
+<link rel="stylesheet" href="trainer.css">
+</head>
+<body>
+<header id="top">
+  <a class="brand" href="/"><span class="logo">&#9813;</span>rún<span class="sub">endgame trainer</span></a>
+  <nav>
+    <a class="active">Train</a>
+    <a href="#" id="nav-list">Positions</a>
+  </nav>
+  <div class="stats" id="stats"></div>
+  <button class="theme" id="theme" title="Dark / light">&#9681;</button>
+</header>
+
+<main id="app">
+  <aside class="side-list" id="list-panel">
+    <div class="box">
+      <h2>Your positions</h2>
+      <div class="tabs" id="kind-tabs">
+        <button data-kind="" class="on">All</button>
+        <button data-kind="convert">Convert</button>
+        <button data-kind="hold">Hold</button>
+      </div>
+      <div class="filters">
+        <label><input type="checkbox" id="only-due"> only due or new</label>
+      </div>
+      <ul id="drill-list"></ul>
+    </div>
+  </aside>
+
+  <section class="board-area">
+    <div class="gauge" id="gauge" title="rún's evaluation for you"><div class="fill" id="gauge-fill"></div><span id="gauge-label">0.0</span></div>
+    <div class="board-wrap" id="board-wrap">
+      <div class="board" id="board">
+        <div class="squares" id="squares"></div>
+        <div class="coords" id="coords"></div>
+        <div class="pieces" id="pieces"></div>
+      </div>
+      <div class="chooser" id="chooser" hidden></div>
+    </div>
+  </section>
+
+  <aside class="side-info">
+    <div class="box info" id="info">
+      <div class="kindtag" id="kindtag"></div>
+      <h2 id="title">Loading…</h2>
+      <p class="meta" id="meta"></p>
+      <p class="msg" id="msg"></p>
+      <div class="progressbar"><div id="plies-fill"></div></div>
+      <div class="plies" id="plies-text"></div>
+    </div>
+
+    <div class="box controls">
+      <div class="row">
+        <button id="b-hint">Hint</button>
+        <button id="b-flip">Flip</button>
+        <button id="b-stop" class="danger">Stop</button>
+      </div>
+      <div class="row">
+        <button id="b-again">Try again</button>
+        <button id="b-next" class="primary">Next position</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="coach" checked><span>Coach: stop me before a mistake</span></label>
+    </div>
+
+    <div class="box movebox">
+      <h3>Moves</h3>
+      <div class="moves" id="moves"></div>
+    </div>
+    <div class="box ref" id="ref"></div>
+  </aside>
+</main>
+<script src="trainer.js"></script>
+</body>
+</html>
