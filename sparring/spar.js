@@ -7,8 +7,11 @@
   const PARAMS = {end: [0.3, 6, 0.65], mid: [0.15, 4, 0.65], open: [0.3, 4, 0.35]};   // refit on 82,000 positions (1,597 games) with the no-gift filter and style weights
   const BETA = {end: [0.916, 0.466, 0.135, -0.846, 0.228], mid: [1.190, -0.033, 0.850, -1.012, 3.955], open: [0.950, 0.156, 1.555, -0.420, 4.708]};   // log-weights for: same piece again, quiet exchange offer, backward man capture, move from 47/50 (1/4), change in sideways spread of own pieces
   const lerp = (x, xs, ys) => { if (x <= xs[0]) return ys[0]; for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return ys[i-1] + (ys[i]-ys[i-1]) * (x-xs[i-1]) / (xs[i]-xs[i-1]); return ys[ys.length-1]; };
-  const looseW = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [1.4, 1.2, 1.0, 0.8, 0.7]);
-  const looseT = e => lerp(e, [1400, 1650, 1950, 2250, 2500], [2.0, 2.0, 1.0, 0.8, 0.7]);
+  // The slider is shifted: setting X plays like the fitted rating X + SHIFT (B's recalibration: new 2000 = old 2200, and so on).
+  // The fit covers up to ~2250; beyond that (fitted rating 2500-2700, i.e. slider 2300-2500) the values are extrapolated.
+  const SHIFT = 200, eff = e => e + SHIFT;
+  const looseW = e => lerp(eff(e), [1400, 1650, 1950, 2250, 2500, 2600, 2700], [1.4, 1.2, 1.0, 0.8, 0.7, 0.62, 0.55]);
+  const looseT = e => lerp(eff(e), [1400, 1650, 1950, 2250, 2500, 2600, 2700], [2.0, 2.0, 1.0, 0.8, 0.7, 0.62, 0.55]);
   const CAP = 9;
   // Giving away pieces for nothing: net material of the forced capture sequence after a move (men 1, kings 2.5).
   const cval = (pos, m) => m[2].reduce((t, k) => t + (pos.board.get(k)[1] === 'k' ? 2.5 : 1), 0);
@@ -27,7 +30,7 @@
     return keep.length ? keep : scored;
   }
   // opening book: first BOOK_PLIES moves by frequency; deeper for stronger settings
-  const bookPlies = e => Math.round(lerp(e, [1400, 2200], [4, 10]) / 2) * 2;
+  const bookPlies = e => Math.round(lerp(eff(e), [1400, 2200], [4, 10]) / 2) * 2;
   function bookMove(pos, ply, elo) {
     if (g.offBook || typeof OPENING_BOOK === 'undefined' || ply >= bookPlies(elo)) return null;
     const ent = OPENING_BOOK.book[R.toHub(pos)];
