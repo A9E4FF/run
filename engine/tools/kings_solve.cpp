@@ -160,15 +160,18 @@ int main(int argc, char * argv[]) {
 
    if (argc > 2) {
       FILE * f = std::fopen(argv[2], "w");
-      std::fprintf(f, "wk1,wk2,bk,side_to_move,value (side to move: +d win in d plies, -d loss, 0 draw), squares numbered row by row from 1\n");
-      for (int i : two) {
-         const Pos & p = nodes[i].pos;
-         std::vector<int> w;
-         for (Square sq : p.wk()) w.push_back(square_to_std(sq));
-         int k = 0;
-         for (Square sq : p.bk()) k = square_to_std(sq);
-         int v = res[i] == 1 ? depth[i] : (res[i] == -1 ? -depth[i] : 0);
-         std::fprintf(f, "%d,%d,%d,%c,%d\n", w[0], w[1], k, p.turn() == White ? 'W' : 'B', v);
+      std::fprintf(f, "wk1,wk2,bk,side_to_move,value (side to move: +d win in d plies, -d loss, 0 draw; a position without a move is a loss in 0); wk2 = 0 means 1 king against 1; squares numbered row by row from 1\n");
+      for (const std::vector<int> * ids : {&two, &one}) { // 1 v 1 rows have wk2 = 0
+         for (int i : *ids) {
+            const Pos & p = nodes[i].pos;
+            std::vector<int> w;
+            for (Square sq : p.wk()) w.push_back(square_to_std(sq));
+            if (w.size() == 1) w.push_back(0);
+            int k = 0;
+            for (Square sq : p.bk()) k = square_to_std(sq);
+            int v = res[i] == 1 ? depth[i] : (res[i] == -1 ? -depth[i] : 0);
+            std::fprintf(f, "%d,%d,%d,%c,%d\n", w[0], w[1], k, p.turn() == White ? 'W' : 'B', v);
+         }
       }
       std::fclose(f);
    }

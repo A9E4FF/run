@@ -1,0 +1,59 @@
+/* colours and board follow the Lidraughts dark theme, as on the Malay endgames page */
+:root{--bg:#161512;--panel:#262421;--panel2:#302e2c;--line:#3c3a37;--text:#bababa;--strong:#e8e8e8;--green:#629924;--blue:#3692e7;--red:#c33;--gold:#d59020;--dark:#b58863;--light:#f0d9b5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 "Noto Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--blue)}
+header{background:#1f1d1a;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:19px;font-weight:600;color:var(--strong)}
+header span{font-size:13px;opacity:.8}
+header .sz{margin-left:auto}
+main{display:grid;grid-template-columns:minmax(300px,620px) minmax(320px,1fr);gap:18px;max-width:1320px;margin:16px auto;padding:0 16px}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border-radius:4px;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+#boardwrap{position:sticky;top:8px;align-self:start}
+#board{display:block;width:100%;height:auto;user-select:none;border-radius:3px}
+#board .click{cursor:pointer}
+.controls{display:flex;gap:6px;padding:8px;flex-wrap:wrap;align-items:center}
+button,select{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:3px;padding:5px 10px;font:inherit;cursor:pointer}
+button:hover{background:#3b3935;color:var(--strong)}
+button.primary{background:var(--green);color:#fff;border-color:var(--green)}
+button.primary:hover{background:#74b02c}
+button.on{border-color:var(--green);color:var(--strong)}
+button:disabled{opacity:.4;cursor:default}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:11px 8px;border-bottom:3px solid transparent;font-weight:600}
+.tabs button.on{color:var(--strong);border-bottom-color:var(--green)}
+.pane{display:none;padding:14px 16px 18px}
+.pane.on{display:block}
+h2{font-size:17px;color:var(--strong);margin:18px 0 6px;font-weight:600}
+h2:first-child{margin-top:0}
+p{margin:6px 0}
+.eval{border-left:5px solid var(--line);background:var(--panel2);padding:8px 12px;margin:8px 0;border-radius:3px}
+.eval b{font-size:18px;color:var(--strong)}
+.eval.win{border-color:var(--green)}.eval.draw{border-color:var(--gold)}.eval.loss{border-color:var(--red)}
+table{border-collapse:collapse;width:100%}
+td,th{padding:3px 8px;text-align:left;border-bottom:1px solid var(--line);font-size:14px;font-variant-numeric:tabular-nums}
+th{color:var(--strong);font-weight:600}
+td.n,th.n{text-align:right}
+tr.mv{cursor:pointer}tr.mv:hover{background:var(--panel2)}
+.tag{display:inline-block;border-radius:3px;padding:0 6px;font-size:12px;color:#fff}
+.tag.win{background:var(--green)}.tag.draw{background:var(--gold)}.tag.loss{background:var(--red)}.tag.unk{background:#666}
+#moves{display:flex;flex-wrap:wrap;gap:2px 4px;margin:8px 0;max-height:150px;overflow:auto}
+#moves span{padding:1px 6px;border-radius:3px;cursor:pointer;font-variant-numeric:tabular-nums}
+#moves span.cur{background:var(--green);color:#fff}
+#moves span.w{color:var(--strong)}
+.note{font-size:13px;opacity:.85}
+.pre{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0;align-items:center}
+.small{font-size:12px;opacity:.8}
+.list{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:3px}
+.list div{padding:3px 8px;cursor:pointer;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.list div:hover,.list div.on{background:var(--panel2)}
+code{background:var(--panel2);padding:0 4px;border-radius:3px}
+footer{max-width:1320px;margin:6px auto 24px;padding:0 16px;font-size:12px;opacity:.7}
+.hl{color:var(--strong);font-weight:600}
+#tip{position:fixed;pointer-events:none;background:#0d0c0b;border:1px solid var(--line);border-radius:3px;padding:4px 8px;font-size:12px;color:var(--strong);display:none;z-index:9;white-space:nowrap}
+.legend{display:flex;gap:14px;font-size:12px;align-items:center;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:600px){.grid2{grid-template-columns:1fr}}
+</head>

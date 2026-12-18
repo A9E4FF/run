@@ -68,7 +68,9 @@ for line in open(sys.argv[2]).read().split('\n')[1:]:
     if not line: continue
     w1, w2, bk, stm, v = line.split(',')
     inv = {n_: rc for rc, n_ in num.items()}
-    pos = ref.Position(board, {inv[int(w1)]: 'wk', inv[int(w2)]: 'wk', inv[int(bk)]: 'bk'}, ref.WHITE if stm == 'W' else ref.BLACK)
+    pc = {inv[int(w1)]: 'wk', inv[int(bk)]: 'bk'}
+    if int(w2): pc[inv[int(w2)]] = 'wk'
+    pos = ref.Position(board, pc, ref.WHITE if stm == 'W' else ref.BLACK)
     r = val.get(key(pos))
     mine = 0 if r is None else (r[1] if r[0] == 'W' else -r[1])
     n += 1

@@ -8,7 +8,7 @@ position by position against an independent solver built on `rules/frisian_ref.p
 (`engine/tools/kings_check.py`): 0 mismatches over all 28,980 positions.
 
 Run: `make -C engine/tools kings_solve && cd engine && tools/kings_solve frisian7x7e out.csv`
-(CSV columns: white king, white king, black king, side to move, value from the side to move: +d win in d plies, -d loss, 0 draw;
+(CSV columns: white king, white king (0 for 1 king against 1), black king, side to move, value from the side to move: +d win in d plies, -d loss, 0 draw, a position without a move is a loss in 0;
 squares numbered row by row from the top, from 1).
 
 ## White (2 kings) to move
@@ -54,3 +54,9 @@ and wins in 3 plies.
 - 7x7 matches the 7-move rule closely: on 7x7o every win fits in 7 White moves; on 7x7e 16 White-to-move positions need 8.
 - These tables count plies from the position given. How Art. 18 counts the 7 moves (from the start of the 2 against 1 phase)
   decides which positions the rule turns into draws.
+
+## Local page
+
+`docs/kings_endgames_small.html` is a self-contained page (no network needed) in the style of the 10x10 to 16x16 endgames page: trainer
+(play either side, move outcomes, 7-move rule counter), overview (win lengths, where the lone king stands), drawn quiet positions and
+longest wins, for all four boards. Rebuild it with `python3 endgames_page/build.py docs/kings_endgames_small.html k_5x5o.csv k_5x5e.csv k_7x7o.csv k_7x7e.csv`.
