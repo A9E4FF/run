@@ -10,17 +10,19 @@
 
 // "constants"
 
-// Square layout for 12x12 Frisian draughts.  A dark square (r, c), with
-// (r + c) odd, has index floor(13 r / 2) + c / 2 in 0..76 (77 slots, 72 used).
+// Square layout for X x Y Frisian draughts, X, Y <= 12.  A dark square (r, c) is placed in the 12 x 12
+// frame at column cc = c + Offset (Offset = 0 for dark parity 1, 1 for parity 0, so that r + cc is odd) and
+// has index floor(13 r / 2) + cc / 2 in 0..77 (78 slots, at most 72 used).
 // Every diagonal step changes the index by +-6 or +-7 and every orthogonal
 // (two-cell) step by +-1 or +-13, so the shift-based move generator keeps its
 // fixed increments.  Shifts across the right edge can alias to the next row,
-// so generators must mask their sources (see bit::valid).
+// so generators must mask their sources (see bit::Right_K2 and bit::Left_K2).
 
-// board size of the running game: N = 8, 10 or 12, set by layout_init (see var::update)
+// board of the running game, set by layout_init (see var::update)
 int  File_Size  {12};
 int  Rank_Size  {12};
 int  Dense_Size {72};
+int  Dark_Parity {1};
 u128 Board_Mask {0};
 
 int Square_Sparse[Max_Dense];    // dense (row-major, 0..N*N/2-1) -> square index
@@ -30,18 +32,19 @@ int Square_Rank[Square_Size];
 static int Square_Row[Square_Size];
 static int Square_Col[Square_Size];
 
-static int square_index_of(int rk, int fl) { return (13 * rk) / 2 + fl / 2; }
+static int square_index_of(int rk, int fl) { return (13 * rk) / 2 + (fl + (1 - Dark_Parity)) / 2; }
 
-// the N x N board occupies the top-left corner of the 12 x 12 frame, so the square index
-// of a cell does not depend on N; only the dense numbering and the legal squares do
-void layout_init(int board) {
+// the X x Y board occupies the top-left corner of the 12 x 12 frame, so the square index
+// of a cell does not depend on X or Y; only the dense numbering and the legal squares do
+void layout_init(int files, int ranks, int parity) {
 
-   assert(board == 8 || board == 10 || board == 12);
+   assert(files >= 5 && files <= Max_Board && ranks >= 5 && ranks <= Max_Board);
+   assert(parity == 0 || parity == 1);
 
-   File_Size  = board;
-   Rank_Size  = board;
-   Dense_Size = board * board / 2;
-   Board_Mask = 0;
+   File_Size   = files;
+   Rank_Size   = ranks;
+   Dark_Parity = parity;
+   Board_Mask  = 0;
 
    for (int i = 0; i < Square_Size; i++) {
       Square_Dense[i] = -1;
@@ -53,7 +56,7 @@ void layout_init(int board) {
    int dense = 0;
    for (int rk = 0; rk < Rank_Size; rk++) {
       for (int fl = 0; fl < File_Size; fl++) {
-         if (((rk + fl) & 1) == 0) continue; // light square
+         if (((rk + fl) & 1) != Dark_Parity) continue; // light square
          int sq = square_index_of(rk, fl);
          Square_Sparse[dense] = sq;
          Square_Dense[sq] = dense;
@@ -65,10 +68,11 @@ void layout_init(int board) {
          dense++;
       }
    }
-   assert(dense == Dense_Size);
+   Dense_Size = dense;
+   assert(dense <= Max_Dense);
 }
 
-static const bool Layout_Ready = (layout_init(12), true); // default; var::update picks the real size
+static const bool Layout_Ready = (layout_init(12, 12, 1), true); // default; var::update picks the real size
 
 // geometric steps: diagonal (+-1, +-1), orthogonal to the next dark square (+-2, 0) and (0, +-2)
 const int Dir_DR[Dir_Size] {-1, -1,  1,  1, -2,  0, 0, 2};
@@ -96,7 +100,7 @@ bool square_is_light(int fl, int rk) {
 }
 
 bool square_is_dark(int fl, int rk) {
-   return (fl + rk) % 2 != 0;
+   return ((fl + rk) & 1) == Dark_Parity;
 }
 
 Square square_make(int fl, int rk) {

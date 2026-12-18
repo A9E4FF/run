@@ -10,15 +10,18 @@
 
 // constants
 
-// The board is N x N with N = 8, 10 or 12 (the variant chooses N, see var::update).
+// The board is X x Y (files x ranks) with 5 <= X, Y <= 12 (the variant chooses them, see var::update).
 // The 12 x 12 frame never changes; a smaller board sits in its top-left corner.
+// A dark square (rank rk, file fl, both counted from the top-left corner) satisfies (rk + fl) % 2 == Dark_Parity;
+// parity 1 is the classic board, parity 0 is the other colouring (on odd boards both are legal boards).
 const int Max_Board {12};
 const int Max_Dense {Max_Board * Max_Board / 2}; // 72 dark squares on 12 x 12
-const int Square_Size {77}; // 13 slots per two rows, see common.cpp
+const int Square_Size {78}; // 13 slots per two rows, see common.cpp (parity 0 shifts the files by one column)
 
-extern int File_Size; // N
-extern int Rank_Size; // N
-extern int Dense_Size; // N * N / 2 dark squares
+extern int File_Size;   // X
+extern int Rank_Size;   // Y
+extern int Dense_Size;  // number of dark squares
+extern int Dark_Parity; // 1: (rank + file) odd squares are dark, 0: even
 const int Dir_Size {8}; // HACK for Frisian draughts
 const int Side_Size {2};
 const int Piece_Size {2};
@@ -140,7 +143,7 @@ inline Bit operator >> (Bit b, int n) { return Bit(u128(b) >> n); }
 
 // functions
 
-void   layout_init    (int board); // board = 8, 10 or 12: sets File_Size, Rank_Size, Dense_Size, Board_Mask
+void   layout_init    (int files, int ranks, int parity = 1); // 5..12 each: sets File_Size, Rank_Size, Dense_Size, Dark_Parity, Board_Mask
 bool   square_is_light (int fl, int rk);
 bool   square_is_dark  (int fl, int rk);
 bool   square_is_ok    (int fl, int rk);

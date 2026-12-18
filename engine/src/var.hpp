@@ -17,7 +17,7 @@ enum Variant_Type { Normal, Killer, BT, Frisian, Losing, Maleys };
 // variables
 
 extern Variant_Type Variant;
-extern int  Board_Size; // N of the N x N board: 8, 10 or 12
+extern int  Board_Size; // N of a classic N x N board (dark parity 1), else 0; the networks and the book exist for N = 10 and 12
 
 // Maleys draughts is Frisian draughts with changed captures and a reversed end (see gen_malays.cpp):
 // everything that is Frisian-specific in the engine (king restriction, capture score, hashing) applies to both

@@ -201,10 +201,11 @@ Pos Start;
 
 void init() {
 
-   // starting position: N / 2 - 1 rows of men each side (8x8: 3 rows, 10x10: 4, 12x12: 5)
-   // with N = 8, 10 or 12 (Board_Size); White moves first
+   // starting position: (Y - 2) / 2 rows of men each side (rounded down), so that 2 rows (Y even) or
+   // 3 rows (Y odd) stay free between the sides (8x8: 3 rows, 10x10: 4, 12x12: 5, 7x9: 3);
+   // White moves first
 
-   int rows = var::Board_Size / 2 - 1;
+   int rows = (Rank_Size - 2) / 2;
 
    Start = Pos(White, bit::rows(Rank_Size - rows, Rank_Size - 1), bit::rows(0, rows - 1), Bit(u128(0)), Bit(u128(0)));
 }
