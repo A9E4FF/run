@@ -108,6 +108,9 @@ Board = files x ranks and colouring. "2K" = the side with 2 kings (White). WtM =
 On boards with an even side (any 6, 8, 10 or 12) the two colourings are the same game (reflecting the board along the even side swaps them, and with kings only the direction of play does not matter), so their rows are identical. Only boards with both sides odd (5, 7, 9 or 11 by 5, 7, 9 or 11) have two different colourings. Every board was checked position by position against the independent
 solver (`engine/tools/kings_check.py`): 0 mismatches. Solving all 42 boards takes about 10 seconds (`sh endgames_page/solve_all.sh OUTDIR`), the checker about 25 seconds on 4 cores.
 
+Two boards stand out: 5x5 even (only 44.4% of the quiet White-to-move positions are won) and 6x6 (78.9% won, 172 of 816 quiet positions drawn);
+on every other board 99.3% to 100% are won.
+
 ## Local page
 
 `docs/kings_endgames_small.html` is a self-contained page (no network needed) in the style of the 10x10 to 16x16 endgames page: trainer

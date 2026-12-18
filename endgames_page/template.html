@@ -8,6 +8,18 @@
 /*STYLE*/
 main.wide{grid-template-columns:1fr}
 #board{max-height:88vh}
+table.grid{width:auto;border-collapse:separate;border-spacing:4px}
+table.grid th{font-size:12px;font-weight:600;color:var(--text);text-align:center;border:0;padding:2px 6px;white-space:nowrap}
+table.grid td{padding:0;border:0;min-width:120px}table.grid td.empty{background:transparent}
+.gc{cursor:pointer;border-radius:4px;padding:8px 6px;text-align:center;color:#fff;position:relative}
+.gc:hover{outline:2px solid #fff8}
+.gv{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.gl{display:block;font-size:11px;opacity:.85}
+.gpair{display:flex;gap:3px}.gpair .gc{flex:1;padding:8px 2px}
+table.mt td.bc{font-variant-numeric:tabular-nums;border-bottom:1px solid var(--bg)}
+table.mt tr.grp th{border:0;text-align:center}
+table.mt th.gh{color:var(--strong);border-bottom:2px solid var(--green)}
+table.mt tr.mv:hover td{filter:brightness(1.25)}
 .bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:1px 0}
 .bar b{display:inline-block;height:14px;background:var(--green);border-radius:2px}
 .bar span.l{width:34px;text-align:right}
@@ -30,13 +42,25 @@ main.wide{grid-template-columns:1fr}
  <div class="tabs"><button data-tab="master" class="on">Master table</button><button data-tab="train">Trainer</button><button data-tab="over">Overview</button><button data-tab="draws">Draws</button><button data-tab="long">Longest wins</button></div>
 
  <section class="pane on" id="p-master">
-  <h2>All boards compared</h2>
-  <p>2 kings against 1 king, exact values (no move limit). Click a column heading to sort, click a row to open that board in the trainer. <b>2K</b> is the side with 2 kings (shown as White), <b>quiet</b> means neither side has a capture. Percentages are of all positions of that kind.</p>
+  <h2>2 kings against 1 king on small boards</h2>
+  <div class="eval win" style="margin-top:4px"><b>In short:</b> the two kings win almost everywhere. What changes from board to board is how many quiet positions are <b>drawn</b> and how <b>long</b> the longest win takes.
+   Only the odd-by-odd boards come in two genuinely different colourings; on every board with an even side the two colourings are the same game.</div>
   <div class="pre">
-    <label><input type="checkbox" id="mBoth" checked> show both colourings</label>
-    <span class="small">odd = dark squares have (rank + file) odd, counted from the top-left corner; even = the other colouring</span>
+    Compare:
+    <select id="gMetric">
+      <option value="qdraw">drawn quiet positions, 2 kings to move (%)</option>
+      <option value="qwon">won quiet positions, 2 kings to move (%)</option>
+      <option value="in7">won within 7 White moves (%)</option>
+      <option value="long">longest win (White moves)</option>
+      <option value="bq">lone king to move: 2 kings win (%)</option>
+    </select>
+    <label><input type="checkbox" id="mSplit"> list both colourings separately in the table</label>
   </div>
-  <div style="overflow:auto"><table id="masterT"></table></div>
+  <div id="grid"></div>
+  <p class="small" id="gridNote"></p>
+  <h2>All boards in detail</h2>
+  <p class="small">Click a column heading to sort, click a row to open the board in the trainer. The coloured bar in each cell shows where the value lies between the lowest and the highest on any board (full bar = best for the two kings, almost empty = worst). <b>Quiet</b> = neither side has a capture.</p>
+  <div style="overflow:auto"><table id="masterT" class="mt"></table></div>
   <p class="note" id="masterNote"></p>
  </section>
 
@@ -436,33 +460,78 @@ $("boardSel").onchange=()=>{setBoard($("boardSel").value);showTab(document.query
 // ---------- master table ----------
 let mSort={col:0,dir:1};
 function statRow(key,stm,quiet){return DATA[key].stats.rows.find(r=>r.stm===stm&&r.quiet===quiet)}
-function masterRows(){
-  const show=$("mBoth").checked;
-  return ORDER.filter(k=>show||k.endsWith("o")).map(key=>{
-    const d=DATA[key],wa=statRow(key,"W",false),wq=statRow(key,"W",true),ba=statRow(key,"B",false),bq=statRow(key,"B",true);
-    const P=(a,b)=>b?100*a/b:0;
-    return {key,d,cells:[
-      d.nx*100+d.ny+(d.par?0:.5), d.stats.squares,
-      P(wq.won,wq.n), wq.drawn, P(wa.won,wa.n), wa.longest, P(wa.in7,wa.n),
-      P(bq.won,bq.n), P(bq.drawn,bq.n), P(ba.won,ba.n), ba.longest]};
-  });
+const PC=(a,b)=>b?100*a/b:0;
+function boardStats(key){
+  const d=DATA[key],wa=statRow(key,"W",false),wq=statRow(key,"W",true),bq=statRow(key,"B",true),ba=statRow(key,"B",false);
+  return {key,d,sq:d.stats.squares,
+    qwon:PC(wq.won,wq.n),qdraw:PC(wq.drawn,wq.n),qdrawN:wq.drawn,in7:PC(wa.in7,wa.n),long:wa.longest,bq:PC(bq.won,bq.n),bdraw:PC(bq.drawn,bq.n)};
+}
+// the two colourings are the same game when a side is even
+function sameGame(nx,ny){return nx%2===0||ny%2===0}
+const METRICS={
+  qdraw:{fmt:v=>v.toFixed(1)+"%",good:-1},qwon:{fmt:v=>v.toFixed(1)+"%",good:1},in7:{fmt:v=>v.toFixed(1)+"%",good:1},
+  long:{fmt:v=>String(v),good:-1},bq:{fmt:v=>v.toFixed(1)+"%",good:1}
+};
+function scaleOf(vals){return {lo:Math.min(...vals),hi:Math.max(...vals)}}
+function goodness(v,sc,good){ // 0 = worst, 1 = best for the two kings
+  if(sc.hi===sc.lo)return 1;const x=(v-sc.lo)/(sc.hi-sc.lo);return good>0?x:1-x;
+}
+function colourOf(g){return `hsl(${Math.round(8+112*g)},55%,${26+6*g}%)`}
+function allStats(){return ORDER.map(boardStats)}
+function drawGrid(){
+  const m=$("gMetric").value,M=METRICS[m],all=allStats(),sc=scaleOf(all.map(s=>s[m]));
+  const by={};for(const s of all)by[s.key]=s;
+  const files=[5,6,7],ranks=[5,6,7,8,9,10,11,12];
+  let h='<table class="grid"><tr><th></th>'+files.map(f=>`<th>${f} files</th>`).join("")+"</tr>";
+  for(const y of ranks){
+    h+=`<tr><th>${y} ranks</th>`;
+    for(const x of files){
+      const ko=`${x}x${y}o`,ke=`${x}x${y}e`;
+      if(!by[ko]){h+='<td class="empty"></td>';continue}
+      const cellOf=(k,label)=>`<div class="gc" data-k="${k}" style="background:${colourOf(goodness(by[k][m],sc,M.good))}"><span class="gv">${M.fmt(by[k][m])}</span>${label?`<span class="gl">${label}</span>`:""}</div>`;
+      if(sameGame(x,y))h+=`<td>${cellOf(ko,"")}</td>`;
+      else h+=`<td><div class="gpair">${cellOf(ko,"odd")}${cellOf(ke,"even")}</div></td>`;
+    }
+    h+="</tr>";
+  }
+  h+="</table>";
+  $("grid").innerHTML=h;
+  $("grid").querySelectorAll(".gc").forEach(el=>el.onclick=()=>{setBoard(el.dataset.k);document.querySelector('.tabs button[data-tab=train]').click()});
+  $("gridNote").textContent="Green = better for the two kings, red = worse (scaled between the lowest and highest board). Boards with an even side show one cell, odd-by-odd boards show the odd and even colouring side by side. Boards are listed with files <= ranks (a 7x5 board is the 5x7 board turned).";
 }
 function masterTable(){
-  const heads=["Board","Dark squares","2K to move: quiet won %","quiet drawn (count)","all won %","longest win (moves)","won in 7 moves %","Lone king to move: quiet 2K wins %","quiet drawn %","all 2K wins %","longest (moves)"];
-  const rows=masterRows();
-  rows.sort((a,b)=>(a.cells[mSort.col]-b.cells[mSort.col])*mSort.dir||a.cells[0]-b.cells[0]);
-  const f=(v,i)=>i===0||i===1||i===3||i===5||i===10?String(v):v.toFixed(1)+"%";
-  let h="<tr>"+heads.map((x,i)=>`<th class="n" data-c="${i}" style="cursor:pointer;${i===0?'text-align:left':''}">${x}${mSort.col===i?(mSort.dir>0?" ▲":" ▼"):""}</th>`).join("")+"</tr>";
-  for(const r of rows){
-    const name=`${r.d.nx}x${r.d.ny} ${r.d.par?"odd":"even"}`;
-    h+=`<tr class="mv" data-k="${r.key}"><td>${name}</td>`+r.cells.slice(1).map((v,i)=>`<td class="n">${f(v,i+1)}</td>`).join("")+"</tr>";
+  drawGrid();
+  const split=$("mSplit").checked;
+  let list=allStats().filter(s=>split||s.key.endsWith("o")||!sameGame(s.d.nx,s.d.ny));
+  const cols=[
+    {h:"Board",v:s=>s.d.nx*100+s.d.ny+(s.d.par?0:.5),text:s=>`${s.d.nx}x${s.d.ny}`+(sameGame(s.d.nx,s.d.ny)?(split?` ${s.d.par?"odd":"even"}`:""):` ${s.d.par?"odd":"even"}`),plain:true},
+    {h:"Dark squares",v:s=>s.sq,text:s=>s.sq,plain:true},
+    {g:"2 kings to move",h:"Quiet positions won",k:"qwon",v:s=>s.qwon,good:1,text:s=>s.qwon.toFixed(1)+"%"},
+    {h:"Quiet positions drawn",k:"qdraw",v:s=>s.qdraw,good:-1,text:s=>s.qdrawN+" ("+s.qdraw.toFixed(1)+"%)"},
+    {h:"Won within 7 White moves",k:"in7",v:s=>s.in7,good:1,text:s=>s.in7.toFixed(1)+"%"},
+    {h:"Longest win (White moves)",k:"long",v:s=>s.long,good:-1,text:s=>s.long},
+    {g:"Lone king to move",h:"Quiet: 2 kings win",k:"bq",v:s=>s.bq,good:1,text:s=>s.bq.toFixed(1)+"%"},
+    {h:"Quiet: drawn",k:"bdraw",v:s=>s.bdraw,good:-1,text:s=>s.bdraw.toFixed(1)+"%"}
+  ];
+  const sc=cols.map(c=>c.plain?null:scaleOf(allStats().map(c.v)));
+  list.sort((a,b)=>(cols[mSort.col].v(a)-cols[mSort.col].v(b))*mSort.dir||cols[0].v(a)-cols[0].v(b));
+  let h='<tr class="grp"><th colspan="2"></th><th colspan="4" class="gh">2 kings to move</th><th colspan="2" class="gh">Lone king to move</th></tr><tr>';
+  h+=cols.map((c,i)=>`<th data-c="${i}" class="${i<2?'':'n'}" style="cursor:pointer">${c.h}${mSort.col===i?(mSort.dir>0?" ▲":" ▼"):""}</th>`).join("")+"</tr>";
+  for(const s of list){
+    h+=`<tr class="mv" data-k="${s.key}">`;
+    cols.forEach((c,i)=>{
+      if(c.plain){h+=`<td${i===1?' class="n"':''}>${c.text(s)}</td>`;return}
+      const g=goodness(c.v(s),sc[i],c.good),w=Math.max(4,Math.round(100*g));
+      h+=`<td class="n bc" style="background:linear-gradient(90deg,${colourOf(g)} ${w}%,transparent ${w}%)">${c.text(s)}</td>`;
+    });
+    h+="</tr>";
   }
   $("masterT").innerHTML=h;
-  $("masterT").querySelectorAll("th").forEach(th=>th.onclick=()=>{const c=+th.dataset.c;if(mSort.col===c)mSort.dir=-mSort.dir;else{mSort.col=c;mSort.dir=c===0?1:-1}masterTable()});
+  $("masterT").querySelectorAll("th[data-c]").forEach(th=>th.onclick=()=>{const c=+th.dataset.c;if(mSort.col===c)mSort.dir=-mSort.dir;else{mSort.col=c;mSort.dir=c<2?1:-1}masterTable()});
   $("masterT").querySelectorAll("tr.mv").forEach(tr=>tr.onclick=()=>{setBoard(tr.dataset.k);document.querySelector('.tabs button[data-tab=train]').click()});
-  $("masterNote").innerHTML="On boards with an even side (any 6, 8, 10 or 12) the two colourings are the same game: reflecting the board along the even side swaps them, and with kings only the direction of play does not matter, so both rows show identical numbers. Only boards with both sides odd (5, 7, 9 or 11 by 5, 7, 9 or 11) have two different colourings. The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced.";
+  $("masterNote").innerHTML="Rule of thumb: with the two kings to move, they win 99% or more of the quiet positions on every board except two outliers: 5x5 even (44% won) and 6x6 (79% won, 172 drawn quiet positions). The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced. Boards with an even side show one row; tick the box above to see both colourings.";
 }
-$("mBoth").onchange=masterTable;
+$("mSplit").onchange=masterTable;$("gMetric").onchange=drawGrid;
 setBoard("7x7o");showTab("master");
 </script>
 </body>
