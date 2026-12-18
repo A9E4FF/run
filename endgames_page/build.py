@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Build kings_endgames_small.html from the kings_solve CSV files: build.py OUTFILE CSV...  (files named k_5x5o.csv etc.)"""
+"""Build kings_endgames_small.html from the kings_solve CSV files: build.py OUTFILE CSV...  (files named k_5x5o.csv etc., with s_5x5o.json next to each, written by kings_solve)"""
 import base64, json, os, re, sys
 here = os.path.dirname(os.path.abspath(__file__))
-out, files = sys.argv[1], sys.argv[2:]
+out, files = sys.argv[1], sorted(sys.argv[2:], key=lambda f: (tuple(map(int, re.search(r'(\d+)x(\d+)', os.path.basename(f)).groups())), f.endswith('e.csv')))
 data = {}
 for f in files:
     key = re.search(r'(\d+x\d+[oe])', os.path.basename(f)).group(1)
@@ -21,7 +21,8 @@ for f in files:
         else:
             i = n21 + (w1 * S + bk) * 2 + s
         t[i] = v & 0xFF
-    data[key] = {"nx": nx, "ny": ny, "par": par, "t": base64.b64encode(bytes(t)).decode()}
+    stats = json.load(open(os.path.join(os.path.dirname(f), 's_' + key + '.json')))
+    data[key] = {"nx": nx, "ny": ny, "par": par, "t": base64.b64encode(bytes(t)).decode(), "stats": stats}
 tpl = open(os.path.join(here, 'template.html')).read()
 tpl = tpl.replace('/*STYLE*/', open(os.path.join(here, 'style.css')).read()).replace('/*DATA*/', json.dumps(data))
 open(out, 'w').write(tpl)

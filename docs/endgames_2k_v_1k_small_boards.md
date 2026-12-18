@@ -1,4 +1,4 @@
-# 2 kings against 1 king on 5x5 and 7x7 (both colourings)
+# 2 kings against 1 king on 5x5, 5x6 to 5x12 and 7x7 (both colourings)
 
 Exact retrograde analysis with the engine's own rules (`engine/tools/kings_solve.cpp`). Kings only, so the king
 restriction does not apply; no move limit and no repetition rule; a side that cannot move has lost; a capture is
@@ -55,8 +55,37 @@ and wins in 3 plies.
 - These tables count plies from the position given. How Art. 18 counts the 7 moves (from the start of the 2 against 1 phase)
   decides which positions the rule turns into draws.
 
+## Master table: all boards solved (2 kings against 1 king)
+
+Board = files x ranks and colouring. "2K" = the side with 2 kings (White). WtM = White (2K) to move, BtM = lone king to move.
+"quiet" = neither side has a capture. 7 moves = White moves counted from the given position.
+
+| board | dark sq. | WtM quiet won | quiet drawn | WtM all won | longest win (moves) | won in 7 moves | BtM quiet: 2K wins | BtM quiet drawn |
+|---|---|---|---|---|---|---|---|---|
+| 5x5 odd | 12 | 100.0% | 0 | 98.8% | 8 | 95.8% | 100.0% | 0.0% |
+| 5x5 even | 13 | 44.4% | 150 | 74.4% | 3 | 74.4% | 29.6% | 70.4% |
+| 5x6 odd | 15 | 100.0% | 0 | 98.5% | 8 | 98.3% | 97.4% | 2.6% |
+| 5x6 even | 15 | 100.0% | 0 | 98.5% | 8 | 98.3% | 97.4% | 2.6% |
+| 5x7 odd | 17 | 99.4% | 4 | 97.7% | 7 | 97.7% | 96.9% | 3.1% |
+| 5x7 even | 18 | 99.5% | 4 | 98.8% | 5 | 98.8% | 96.6% | 3.4% |
+| 5x8 odd | 20 | 99.5% | 6 | 98.7% | 6 | 98.7% | 96.9% | 3.1% |
+| 5x8 even | 20 | 99.5% | 6 | 98.7% | 6 | 98.7% | 96.9% | 3.1% |
+| 5x9 odd | 22 | 99.3% | 12 | 98.4% | 6 | 98.4% | 96.5% | 3.5% |
+| 5x9 even | 23 | 99.4% | 10 | 98.6% | 6 | 98.6% | 98.1% | 1.9% |
+| 5x10 odd | 25 | 99.4% | 15 | 98.5% | 6 | 98.5% | 96.9% | 3.1% |
+| 5x10 even | 25 | 99.4% | 15 | 98.5% | 6 | 98.5% | 96.9% | 3.1% |
+| 5x11 odd | 27 | 99.4% | 20 | 98.3% | 7 | 98.3% | 95.7% | 4.3% |
+| 5x11 even | 28 | 99.6% | 16 | 98.9% | 6 | 98.9% | 97.8% | 2.2% |
+| 5x12 odd | 30 | 99.5% | 23 | 98.8% | 7 | 98.8% | 96.2% | 3.8% |
+| 5x12 even | 30 | 99.5% | 23 | 98.8% | 7 | 98.8% | 96.2% | 3.8% |
+| 7x7 odd | 24 | 99.6% | 8 | 98.3% | 7 | 98.3% | 94.7% | 5.3% |
+| 7x7 even | 25 | 99.6% | 8 | 98.5% | 8 | 98.3% | 95.8% | 4.2% |
+
+On boards with an even side (5x6, 5x8, 5x10, 5x12) the two colourings are the same game (reflecting the board along the even side swaps them, and with kings only the direction of play does not matter), so their rows are identical. Only boards with both sides odd (5x5, 5x7, 5x9, 5x11, 7x7) have two different colourings. All 14 new boards were checked position by position against the independent
+solver (`engine/tools/kings_check.py`): 0 mismatches over 220,000+ positions (the 5x5 and 7x7 boards are covered above).
+
 ## Local page
 
 `docs/kings_endgames_small.html` is a self-contained page (no network needed) in the style of the 10x10 to 16x16 endgames page: trainer
 (play either side, move outcomes, 7-move rule counter), overview (win lengths, where the lone king stands), drawn quiet positions and
-longest wins, for all four boards. Rebuild it with `python3 endgames_page/build.py docs/kings_endgames_small.html k_5x5o.csv k_5x5e.csv k_7x7o.csv k_7x7e.csv`.
+longest wins, for every solved board, and a master table that compares all boards (the first tab). Rebuild it with `python3 endgames_page/build.py docs/kings_endgames_small.html k_*.csv   (with the s_*.json files from `kings_solve BOARD out.csv stats.json` next to them)`.

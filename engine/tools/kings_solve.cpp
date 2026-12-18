@@ -1,6 +1,6 @@
 // Exact solver (retrograde analysis) for 2 kings against 1 king, and 1 king against 1 king, on any X x Y board.
 //
-//   kings_solve VARIANT [csv-file]        VARIANT as for perft: frisian5x5o, frisian7x7e, ...
+//   kings_solve VARIANT [csv-file [stats-json-file]]        VARIANT as for perft: frisian5x5o, frisian7x7e, ...
 //
 // Uses the engine's own move generator, so the rules are the engine's: kings move along the diagonals, capture
 // in all eight directions (flying), a capture is compulsory and the largest one must be played; there are no men,
@@ -158,6 +158,40 @@ int main(int argc, char * argv[]) {
    stats(two, "2 kings v 1 (the side with 2 kings is White)");
    stats(one, "1 king v 1");
 
+   if (argc > 3) { // machine-readable statistics for the master table
+      FILE * g = std::fopen(argv[3], "w");
+      std::fprintf(g, "{\"board\":\"%s\",\"files\":%d,\"ranks\":%d,\"squares\":%d,\"rows\":[", argv[1], File_Size, Rank_Size, n);
+      bool first = true;
+      for (int stm = 0; stm < 2; stm++) {
+         for (int quiet = 0; quiet < 2; quiet++) {
+            // the side with 2 kings is White; "won" = the 2-king side wins, "lost" = the lone king wins
+            int tot = 0, won = 0, drawn = 0, lost = 0, longest = 0, in7 = 0;
+            for (int i : two) {
+               const Pos & p = nodes[i].pos;
+               if ((p.turn() == White ? 0 : 1) != stm) continue;
+               bool q = true;
+               { List l1; gen_captures(l1, p); if (l1.size()) q = false; }
+               { Pos o(side_opp(p.turn()), Bit(0), Bit(0), p.wk(), p.bk()); List l2; gen_captures(l2, o); if (l2.size()) q = false; }
+               if (quiet && !q) continue;
+               tot++;
+               bool twoWins = (stm == 0) ? res[i] == 1 : res[i] == -1;
+               bool loneWins = (stm == 0) ? res[i] == -1 : res[i] == 1;
+               if (twoWins) {
+                  won++;
+                  int wm = (stm == 0) ? (depth[i] + 1) / 2 : depth[i] / 2; // White moves until the capture
+                  longest = std::max(longest, wm);
+                  if (wm <= 7) in7++;
+               } else if (loneWins) lost++;
+               else drawn++;
+            }
+            std::fprintf(g, "%s{\"stm\":\"%s\",\"quiet\":%s,\"n\":%d,\"won\":%d,\"drawn\":%d,\"lost\":%d,\"longest\":%d,\"in7\":%d}",
+                         first ? "" : ",", stm == 0 ? "W" : "B", quiet ? "true" : "false", tot, won, drawn, lost, longest, in7);
+            first = false;
+         }
+      }
+      std::fprintf(g, "]}\n");
+      std::fclose(g);
+   }
    if (argc > 2) {
       FILE * f = std::fopen(argv[2], "w");
       std::fprintf(f, "wk1,wk2,bk,side_to_move,value (side to move: +d win in d plies, -d loss, 0 draw; a position without a move is a loss in 0); wk2 = 0 means 1 king against 1; squares numbered row by row from 1\n");

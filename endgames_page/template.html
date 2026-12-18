@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Frisian kings endgames on 5x5 and 7x7</title>
+<title>Frisian kings endgames on small boards</title>
 <style>
 /*STYLE*/
+main.wide{grid-template-columns:1fr}
+#board{max-height:88vh}
 .bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:1px 0}
 .bar b{display:inline-block;height:14px;background:var(--green);border-radius:2px}
 .bar span.l{width:34px;text-align:right}
 </style>
 </head>
 <body>
-<header><h1>Frisian draughts: kings endgames on small boards</h1><span>2 kings against 1 on 5x5 and 7x7, both colourings; exact solver tables, with the 7-move rule (Art. 18)</span>
- <span class="sz">Board: <button id="b5o">5x5 odd</button> <button id="b5e">5x5 even</button> <button id="b7o" class="on">7x7 odd</button> <button id="b7e">7x7 even</button></span></header>
+<header><h1>Frisian draughts: kings endgames on small boards</h1><span>2 kings against 1 on 5x5, 5x6 to 5x12 and 7x7, both colourings; exact solver tables, with the 7-move rule (Art. 18)</span>
+ <span class="sz">Board: <select id="boardSel"></select></span></header>
 <main>
-<div id="boardwrap" class="card">
+<div id="boardwrap" class="card" style="display:none">
  <svg id="board" viewBox="0 0 70 70"></svg>
  <div class="controls">
   <button id="bFirst" title="First position">⏮</button><button id="bPrev" title="Back">◀</button><button id="bNext" title="Forward">▶</button><button id="bLast" title="Last position">⏭</button>
@@ -25,9 +27,20 @@
  </div>
 </div>
 <div class="card">
- <div class="tabs"><button data-tab="train" class="on">Trainer</button><button data-tab="over">Overview</button><button data-tab="draws">Draws</button><button data-tab="long">Longest wins</button></div>
+ <div class="tabs"><button data-tab="master" class="on">Master table</button><button data-tab="train">Trainer</button><button data-tab="over">Overview</button><button data-tab="draws">Draws</button><button data-tab="long">Longest wins</button></div>
 
- <section class="pane on" id="p-train">
+ <section class="pane on" id="p-master">
+  <h2>All boards compared</h2>
+  <p>2 kings against 1 king, exact values (no move limit). Click a column heading to sort, click a row to open that board in the trainer. <b>2K</b> is the side with 2 kings (shown as White), <b>quiet</b> means neither side has a capture. Percentages are of all positions of that kind.</p>
+  <div class="pre">
+    <label><input type="checkbox" id="mBoth" checked> show both colourings</label>
+    <span class="small">odd = dark squares have (rank + file) odd, counted from the top-left corner; even = the other colouring</span>
+  </div>
+  <div style="overflow:auto"><table id="masterT"></table></div>
+  <p class="note" id="masterNote"></p>
+ </section>
+
+ <section class="pane" id="p-train">
    <div class="pre"><button id="bRandom">Random quiet position</button><button id="bEdit">Set up position</button><button id="bUndo">Take back</button></div>
    <div class="pre">
      I play: <select id="mySide"><option value="0">White (the 2 kings)</option><option value="1">Black (the lone king)</option><option value="2" selected>Both sides</option></select>
@@ -81,6 +94,7 @@
 <div id="tip"></div>
 <script>
 const DATA = /*DATA*/;
+const ORDER = Object.keys(DATA);
 const $ = id => document.getElementById(id);
 const tip = $("tip");
 function showTip(e, html){tip.innerHTML=html;tip.style.display="block";tip.style.left=(e.clientX+14)+"px";tip.style.top=(e.clientY+12)+"px"}
@@ -104,8 +118,9 @@ function setBoard(key){
     for(let s=0;s<S&&ok;s++){const [r,c]=op(SQR[s],SQC[s]);if(r<0||r>=NY||c<0||c>=NX||IDX[r][c]<0)ok=false;else map.push(IDX[r][c])}
     if(ok)SYMS.push(map);
   }
-  document.querySelectorAll(".sz button").forEach(b=>b.classList.toggle("on",b.id==="b"+key[0]+key[3]));
+  $("boardSel").value=key;
   buildPositions();
+  heatSide=0;drawSide=0;longSide=0;histSide=0;
   $("dSq").innerHTML='<option value="-1">any square</option>'+SQR.map((_,s)=>`<option value="${s}">${s+1}</option>`).join("");
   $("drawNote").textContent=`${NX}x${NY} board, ${S} dark squares, ${SYMS.length} symmetries that keep the dark squares dark. One position per symmetry class; click to load it.`;
   load(P.quietList[Math.floor(Math.random()*P.quietList.length)].p,"");
@@ -333,10 +348,16 @@ function showLine(p){load(p,"");playOut()}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
   document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on",x.id==="p-"+b.dataset.tab));
-  if(b.dataset.tab==="over"){overview();hist();drawHeat()}
-  if(b.dataset.tab==="draws")drawsTab();
-  if(b.dataset.tab==="long")longTab();
+  showTab(b.dataset.tab);
 });
+function showTab(tab){
+  document.querySelector("main").classList.toggle("wide",tab==="master");
+  $("boardwrap").style.display=tab==="master"?"none":"";
+  if(tab==="master")masterTable();
+  if(tab==="over"){overview();hist();drawHeat()}
+  if(tab==="draws")drawsTab();
+  if(tab==="long")longTab();
+}
 
 // ---------- overview ----------
 let histSide=0,heatSide=0,drawSide=0,longSide=0;
@@ -409,13 +430,40 @@ function longTab(){
 }
 $("lW").onclick=()=>{longSide=0;setToggle("lW","lB",0);longTab()};$("lB").onclick=()=>{longSide=1;setToggle("lW","lB",1);longTab()};
 
-for(const [id,key] of [["b5o","5x5o"],["b5e","5x5e"],["b7o","7x7o"],["b7e","7x7e"]])$(id).onclick=()=>{
-  setBoard(key);
-  document.querySelectorAll(".sz button").forEach(b=>b.classList.toggle("on",b.id===id));
-  const t=document.querySelector(".tabs button.on").dataset.tab;
-  if(t==="over"){overview();hist();drawHeat()}if(t==="draws")drawsTab();if(t==="long")longTab();
-};
-setBoard("7x7o");
+$("boardSel").innerHTML=ORDER.map(k=>`<option value="${k}">${k.slice(0,-1)} ${k.endsWith("o")?"odd":"even"}</option>`).join("");
+$("boardSel").onchange=()=>{setBoard($("boardSel").value);showTab(document.querySelector(".tabs button.on").dataset.tab)};
+
+// ---------- master table ----------
+let mSort={col:0,dir:1};
+function statRow(key,stm,quiet){return DATA[key].stats.rows.find(r=>r.stm===stm&&r.quiet===quiet)}
+function masterRows(){
+  const show=$("mBoth").checked;
+  return ORDER.filter(k=>show||k.endsWith("o")).map(key=>{
+    const d=DATA[key],wa=statRow(key,"W",false),wq=statRow(key,"W",true),ba=statRow(key,"B",false),bq=statRow(key,"B",true);
+    const P=(a,b)=>b?100*a/b:0;
+    return {key,d,cells:[
+      d.nx*100+d.ny+(d.par?0:.5), d.stats.squares,
+      P(wq.won,wq.n), wq.drawn, P(wa.won,wa.n), wa.longest, P(wa.in7,wa.n),
+      P(bq.won,bq.n), P(bq.drawn,bq.n), P(ba.won,ba.n), ba.longest]};
+  });
+}
+function masterTable(){
+  const heads=["Board","Dark squares","2K to move: quiet won %","quiet drawn (count)","all won %","longest win (moves)","won in 7 moves %","Lone king to move: quiet 2K wins %","quiet drawn %","all 2K wins %","longest (moves)"];
+  const rows=masterRows();
+  rows.sort((a,b)=>(a.cells[mSort.col]-b.cells[mSort.col])*mSort.dir||a.cells[0]-b.cells[0]);
+  const f=(v,i)=>i===0||i===1||i===3||i===5||i===10?String(v):v.toFixed(1)+"%";
+  let h="<tr>"+heads.map((x,i)=>`<th class="n" data-c="${i}" style="cursor:pointer;${i===0?'text-align:left':''}">${x}${mSort.col===i?(mSort.dir>0?" ▲":" ▼"):""}</th>`).join("")+"</tr>";
+  for(const r of rows){
+    const name=`${r.d.nx}x${r.d.ny} ${r.d.par?"odd":"even"}`;
+    h+=`<tr class="mv" data-k="${r.key}"><td>${name}</td>`+r.cells.slice(1).map((v,i)=>`<td class="n">${f(v,i+1)}</td>`).join("")+"</tr>";
+  }
+  $("masterT").innerHTML=h;
+  $("masterT").querySelectorAll("th").forEach(th=>th.onclick=()=>{const c=+th.dataset.c;if(mSort.col===c)mSort.dir=-mSort.dir;else{mSort.col=c;mSort.dir=c===0?1:-1}masterTable()});
+  $("masterT").querySelectorAll("tr.mv").forEach(tr=>tr.onclick=()=>{setBoard(tr.dataset.k);document.querySelector('.tabs button[data-tab=train]').click()});
+  $("masterNote").innerHTML="On boards with an even side (5x6, 5x8, 5x10, 5x12) the two colourings are the same game: reflecting the board along the even side swaps them, and with kings only the direction of play does not matter, so both rows show identical numbers. Only boards with both sides odd (5x5, 5x7, 5x9, 5x11, 7x7) have two different colourings. The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced.";
+}
+$("mBoth").onchange=masterTable;
+setBoard("7x7o");showTab("master");
 </script>
 </body>
 </html>
