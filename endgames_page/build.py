@@ -8,7 +8,7 @@ for f in files:
     key = re.search(r'(\d+x\d+[oe])', os.path.basename(f)).group(1)
     nx, ny = map(int, key[:-1].split('x')); par = 1 if key[-1] == 'o' else 0
     S = sum(1 for r in range(ny) for c in range(nx) if (r + c) % 2 == par)
-    n21 = S * S * S * 2
+    n21 = S * (S - 1) // 2 * S * 2
     t = bytearray(n21 + S * S * 2)
     for line in open(f).read().split('\n')[1:]:
         if not line: continue
@@ -17,7 +17,7 @@ for f in files:
         s = 0 if stm == 'W' else 1
         if w2 >= 0:
             a, b = min(w1, w2), max(w1, w2)
-            i = ((a * S + b) * S + bk) * 2 + s
+            i = ((b * (b - 1) // 2 + a) * S + bk) * 2 + s
         else:
             i = n21 + (w1 * S + bk) * 2 + s
         t[i] = v & 0xFF

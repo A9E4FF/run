@@ -1,13 +1,13 @@
 #!/bin/sh
 # Solve 2 kings against 1 on every board of the page and build it:  sh endgames_page/solve_all.sh OUTDIR
-# (about 10 seconds in total; needs g++, make, python3).  Boards: 5x5, 5x6..5x12, 6x6..6x12, 7x7..7x12, both colourings.
+# (about 25 seconds in total; needs g++, make, python3).  Boards: every X x Y with 5 <= X <= Y <= 12, both colourings (72 boards).
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-/tmp/kings_tables}
 mkdir -p "$OUT"
 make -s -C "$ROOT/engine/src" && make -s -C "$ROOT/engine/tools" kings_solve
 cd "$ROOT/engine"
-for x in 5 6 7; do
+for x in 5 6 7 8 9 10 11 12; do
   for y in 5 6 7 8 9 10 11 12; do
     [ $y -lt $x ] && continue
     [ $x -eq 6 ] && [ $y -eq 5 ] && continue

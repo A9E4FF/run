@@ -10,7 +10,7 @@ main.wide{grid-template-columns:1fr}
 #board{max-height:88vh}
 table.grid{width:auto;border-collapse:separate;border-spacing:4px}
 table.grid th{font-size:12px;font-weight:600;color:var(--text);text-align:center;border:0;padding:2px 6px;white-space:nowrap}
-table.grid td{padding:0;border:0;min-width:120px}table.grid td.empty{background:transparent}
+table.grid td{padding:0;border:0;min-width:92px}table.grid td.empty{background:transparent}
 .gc{cursor:pointer;border-radius:4px;padding:8px 6px;text-align:center;color:#fff;position:relative}
 .gc:hover{outline:2px solid #fff8}
 .gv{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -26,7 +26,7 @@ table.mt tr.mv:hover td{filter:brightness(1.25)}
 </style>
 </head>
 <body>
-<header><h1>Frisian draughts: kings endgames on small boards</h1><span>2 kings against 1 on 5x5 to 5x12, 6x6 to 6x12 and 7x7 to 7x12, both colourings; exact solver tables, with the 7-move rule (Art. 18)</span>
+<header><h1>Frisian draughts: kings endgames on small boards</h1><span>2 kings against 1 on every board from 5x5 to 12x12, both colourings; exact solver tables, with the 7-move rule (Art. 18)</span>
  <span class="sz">Board: <select id="boardSel"></select></span></header>
 <main>
 <div id="boardwrap" class="card" style="display:none">
@@ -116,6 +116,7 @@ table.mt tr.mv:hover td{filter:brightness(1.25)}
 </main>
 <footer>Tables: engine/tools/kings_solve.cpp (A9E4FF/run), checked position by position against an independent solver built on rules/frisian_ref.py. Dark squares: "odd" = (rank+file) odd, counted from the top-left corner, as on the classic board; "even" = the other colouring. Rules: Official Rules for Frisian Draughts (2011). Local page, no network access.</footer>
 <div id="tip"></div>
+<div id="busy" style="display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#0d0c0b;border:1px solid var(--line);padding:8px 16px;border-radius:4px;z-index:20">Computing the position lists for this board…</div>
 <script>
 const DATA = /*DATA*/;
 const ORDER = Object.keys(DATA);
@@ -131,7 +132,7 @@ const DR=[-1,-1,1,1,-2,2,0,0], DC=[-1,1,-1,1,0,0,-2,2];
 function setBoard(key){
   KEY=key; const d=DATA[key]; NX=d.nx; NY=d.ny; PAR=d.par; SQR=[];SQC=[];IDX=[];
   for(let r=0;r<NY;r++){IDX.push(new Array(NX).fill(-1));for(let c=0;c<NX;c++)if((r+c)%2===PAR){IDX[r][c]=SQR.length;SQR.push(r);SQC.push(c)}}
-  S=SQR.length; N21=S*S*S*2; V=b64(d.t);
+  S=SQR.length; N21=S*(S-1)/2*S*2; V=b64(d.t); P=null;
   $("board").setAttribute("viewBox",`0 0 ${NX*10} ${NY*10}`);
   $("heat").setAttribute("viewBox",`0 0 ${NX*10} ${NY*10}`);
   // symmetries that keep the dark squares dark
@@ -143,11 +144,10 @@ function setBoard(key){
     if(ok)SYMS.push(map);
   }
   $("boardSel").value=key;
-  buildPositions();
   heatSide=0;drawSide=0;longSide=0;histSide=0;
   $("dSq").innerHTML='<option value="-1">any square</option>'+SQR.map((_,s)=>`<option value="${s}">${s+1}</option>`).join("");
   $("drawNote").textContent=`${NX}x${NY} board, ${S} dark squares, ${SYMS.length} symmetries that keep the dark squares dark. One position per symmetry class; click to load it.`;
-  load(P.quietList[Math.floor(Math.random()*P.quietList.length)].p,"");
+  load(randomQuiet(false),"");
 }
 function step(s,d){const r=SQR[s]+DR[d],c=SQC[s]+DC[d];if(r<0||r>=NY||c<0||c>=NX)return -1;return IDX[r][c]}
 
@@ -155,7 +155,7 @@ function step(s,d){const r=SQR[s]+DR[d],c=SQC[s]+DC[d];if(r<0||r>=NY||c<0||c>=NX
 // p = {w:[squares of white kings], k: black king square or -1, side: 0 white / 1 black}
 function copy(p){return{w:p.w.slice(),k:p.k,side:p.side}}
 function occAt(p,s){if(p.k===s)return 2;if(p.w.includes(s))return 1;return 0}
-function id21(a,b,k,stm){if(a>b)[a,b]=[b,a];return((a*S+b)*S+k)*2+stm}
+function id21(a,b,k,stm){if(a>b)[a,b]=[b,a];return((b*(b-1)/2+a)*S+k)*2+stm}
 function id11(w,k,stm){return N21+(w*S+k)*2+stm}
 function tableVal(p){
   if(p.k<0||p.w.length===0)return{r:'over',d:0};
@@ -194,7 +194,36 @@ function genMoves(p){
   for(const from of mine)for(let d=0;d<4;d++){let s=step(from,d);while(s>=0&&!occAt(p,s)){out.push({from,to:s,taken:[]});s=step(s,d)}}
   return out;
 }
-function isQuiet(p){const q={w:p.w,k:p.k,side:1-p.side};return genMoves(p).every(m=>m.taken.length===0)&&genMoves(q).every(m=>m.taken.length===0)}
+// a capture exists for `side`: a king sees an enemy piece along a line with an empty square behind it
+function hasCapture(p,side){
+  const mine=side===0?p.w:(p.k>=0?[p.k]:[]),enemy=side===0?(p.k>=0?[p.k]:[]):p.w;
+  for(const from of mine)for(let d=0;d<8;d++){
+    let s=step(from,d);
+    while(s>=0&&!mine.includes(s)&&!enemy.includes(s))s=step(s,d);
+    if(s<0||!enemy.includes(s))continue;
+    const l=step(s,d);if(l>=0&&!mine.includes(l)&&!enemy.includes(l))return true;
+  }
+  return false;
+}
+function noMove(p){
+  if(hasCapture(p,p.side))return false;
+  const mine=p.side===0?p.w:[p.k];
+  for(const from of mine)for(let d=0;d<4;d++){const s=step(from,d);if(s>=0&&!occAt(p,s))return false}
+  return true;
+}
+function isQuiet(p){return !hasCapture(p,0)&&!hasCapture(p,1)}
+// a random quiet position (White to move with a decided result if `decided`)
+function randomQuiet(decided){
+  for(let i=0;i<100000;i++){
+    const a=Math.floor(Math.random()*S),b=Math.floor(Math.random()*S),k=Math.floor(Math.random()*S);
+    if(a===b||a===k||b===k)continue;
+    const p={w:[Math.min(a,b),Math.max(a,b)],k,side:0};
+    if(!isQuiet(p))continue;
+    if(decided&&V[id21(p.w[0],p.w[1],k,0)]===0)continue;
+    return p;
+  }
+  return {w:[0,1],k:S-1,side:0};
+}
 function apply(p,m){
   const q=copy(p);
   if(p.side===0){q.w=q.w.map(x=>x===m.from?m.to:x);if(m.taken.length)q.k=-1}
@@ -234,8 +263,7 @@ function buildPositions(){
     for(let side=0;side<2;side++){
       const p={w:[a,b],k,side};
       const v=V[id21(a,b,k,side)];
-      const ms=genMoves(p);
-      let val=v; if(ms.length===0)val=-127; // no move: lost in 0
+      let val=v; if(noMove(p))val=-127; // no move: lost in 0
       all.push({p,v:val,quiet:isQuiet(p)});
     }
   }
@@ -361,7 +389,7 @@ $("bUndo").onclick=()=>{if(Tr.cur>0){Tr.cur--;Tr.hist=Tr.hist.slice(0,Tr.cur+1);
 $("bBest").onclick=()=>{const m=bestMove(curPos());if(m)play(m)};
 function playOut(){const start=Tr.cur;for(let i=0;i<60;i++){const p=curPos();if(p.k<0||p.w.length===0||genMoves(p).length===0)break;if(p.w.length===2&&tableVal(p).r==='draw'&&i>0)break;const m=bestMove(p);if(!m)break;Tr.hist=Tr.hist.slice(0,Tr.cur+1);Tr.hist.push({p:apply(p,m),m});Tr.cur++}Tr.cur=start;sel=-1;render()}
 $("bAuto").onclick=playOut;
-$("bRandom").onclick=()=>{const q=P.quietList.filter(e=>e.p.side===0&&e.v!==0);const e=q[Math.floor(Math.random()*q.length)];load(e.p,"")};
+$("bRandom").onclick=()=>{load(randomQuiet(true),"")};
 $("bEdit").onclick=()=>{editing=true;$("editRow").style.display="flex";$("editSide").value=curPos().side;render()};
 $("bEditDone").onclick=()=>{
   const p=curPos();
@@ -374,13 +402,18 @@ document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on",x.id==="p-"+b.dataset.tab));
   showTab(b.dataset.tab);
 });
+function withP(fn){
+  if(P){fn();return}
+  $("busy").style.display="block";
+  setTimeout(()=>{buildPositions();$("busy").style.display="none";fn()},30);
+}
 function showTab(tab){
   document.querySelector("main").classList.toggle("wide",tab==="master");
   $("boardwrap").style.display=tab==="master"?"none":"";
   if(tab==="master")masterTable();
-  if(tab==="over"){overview();hist();drawHeat()}
-  if(tab==="draws")drawsTab();
-  if(tab==="long")longTab();
+  if(tab==="over")withP(()=>{overview();hist();drawHeat()});
+  if(tab==="draws")withP(drawsTab);
+  if(tab==="long")withP(longTab);
 }
 
 // ---------- overview ----------
@@ -392,7 +425,7 @@ function overview(){
   for(const stm of [0,1])for(const quiet of [false,true]){
     const L=P.all.filter(e=>e.p.side===stm&&(!quiet||e.quiet));
     const ww=L.filter(e=>e.wm>=0),dr=L.filter(e=>e.v===0),bw=L.filter(e=>e.wm<0&&e.v!==0);
-    const mx=Math.max(0,...ww.map(e=>e.wm));
+    let mx=0;for(const e of ww)if(e.wm>mx)mx=e.wm;
     const in7=ww.filter(e=>e.wm<=7).length;
     h+=`<tr><td>${stm===0?"White":"Black"} to move${quiet?", quiet":""}</td><td class="n">${L.length}</td><td class="n">${ww.length} (${pct(ww.length,L.length)})</td><td class="n">${dr.length}</td><td class="n">${bw.length}</td><td class="n">${mx} move${mx===1?"":"s"}</td><td class="n">${in7} (${pct(in7,L.length)})</td></tr>`;
   }
@@ -481,7 +514,7 @@ function allStats(){return ORDER.map(boardStats)}
 function drawGrid(){
   const m=$("gMetric").value,M=METRICS[m],all=allStats(),sc=scaleOf(all.map(s=>s[m]));
   const by={};for(const s of all)by[s.key]=s;
-  const files=[5,6,7],ranks=[5,6,7,8,9,10,11,12];
+  const files=[5,6,7,8,9,10,11,12],ranks=[5,6,7,8,9,10,11,12];
   let h='<table class="grid"><tr><th></th>'+files.map(f=>`<th>${f} files</th>`).join("")+"</tr>";
   for(const y of ranks){
     h+=`<tr><th>${y} ranks</th>`;
@@ -529,7 +562,7 @@ function masterTable(){
   $("masterT").innerHTML=h;
   $("masterT").querySelectorAll("th[data-c]").forEach(th=>th.onclick=()=>{const c=+th.dataset.c;if(mSort.col===c)mSort.dir=-mSort.dir;else{mSort.col=c;mSort.dir=c<2?1:-1}masterTable()});
   $("masterT").querySelectorAll("tr.mv").forEach(tr=>tr.onclick=()=>{setBoard(tr.dataset.k);document.querySelector('.tabs button[data-tab=train]').click()});
-  $("masterNote").innerHTML="Rule of thumb: with the two kings to move, they win 99% or more of the quiet positions on every board except two outliers: 5x5 even (44% won) and 6x6 (79% won, 172 drawn quiet positions). The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced. Boards with an even side show one row; tick the box above to see both colourings.";
+  $("masterNote").innerHTML="Rule of thumb: with the two kings to move, they win 99% or more of the quiet positions on every board except two outliers: 5x5 even (44% won) and 6x6 (79% won, 172 drawn quiet positions). The 7-move rule only bites on the biggest boards: on 11x11 and 12x12 about 43% of all positions need more than 7 White moves (longest win 20 and 19 moves). The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced. Boards with an even side show one row; tick the box above to see both colourings.";
 }
 $("mSplit").onchange=masterTable;$("gMetric").onchange=drawGrid;
 setBoard("7x7o");showTab("master");

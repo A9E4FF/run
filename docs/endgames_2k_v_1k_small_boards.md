@@ -1,4 +1,4 @@
-# 2 kings against 1 king on 5x5 to 5x12, 6x6 to 6x12 and 7x7 to 7x12 (both colourings)
+# 2 kings against 1 king on every board from 5x5 to 12x12 (both colourings)
 
 Exact retrograde analysis with the engine's own rules (`engine/tools/kings_solve.cpp`). Kings only, so the king
 restriction does not apply; no move limit and no repetition rule; a side that cannot move has lost; a capture is
@@ -104,12 +104,42 @@ Board = files x ranks and colouring. "2K" = the side with 2 kings (White). WtM =
 | 7x11 even | 39 | 99.7% | 28 | 99.0% | 8 | 99.0% | 96.7% | 3.3% |
 | 7x12 odd | 42 | 99.7% | 35 | 98.9% | 9 | 98.9% | 96.0% | 4.0% |
 | 7x12 even | 42 | 99.7% | 35 | 98.9% | 9 | 98.9% | 96.0% | 4.0% |
+| 8x8 odd | 32 | 99.8% | 12 | 98.9% | 8 | 98.9% | 95.7% | 4.3% |
+| 8x8 even | 32 | 99.8% | 12 | 98.9% | 8 | 98.9% | 95.7% | 4.3% |
+| 8x9 odd | 36 | 99.7% | 20 | 98.9% | 7 | 98.9% | 95.7% | 4.3% |
+| 8x9 even | 36 | 99.7% | 20 | 98.9% | 7 | 98.9% | 95.7% | 4.3% |
+| 8x10 odd | 40 | 99.8% | 26 | 99.0% | 7 | 99.0% | 96.1% | 3.9% |
+| 8x10 even | 40 | 99.8% | 26 | 99.0% | 7 | 99.0% | 96.1% | 3.9% |
+| 8x11 odd | 44 | 99.8% | 34 | 99.0% | 8 | 99.0% | 96.1% | 3.9% |
+| 8x11 even | 44 | 99.8% | 34 | 99.0% | 8 | 99.0% | 96.1% | 3.9% |
+| 8x12 odd | 48 | 99.8% | 42 | 99.1% | 9 | 98.2% | 96.2% | 3.8% |
+| 8x12 even | 48 | 99.8% | 42 | 99.1% | 9 | 98.2% | 96.2% | 3.8% |
+| 9x9 odd | 40 | 99.7% | 32 | 98.8% | 9 | 97.2% | 95.0% | 5.0% |
+| 9x9 even | 41 | 99.8% | 28 | 98.9% | 8 | 98.8% | 95.7% | 4.3% |
+| 9x10 odd | 45 | 99.8% | 40 | 99.0% | 8 | 98.9% | 95.6% | 4.4% |
+| 9x10 even | 45 | 99.8% | 40 | 99.0% | 8 | 98.9% | 95.6% | 4.4% |
+| 9x11 odd | 49 | 99.8% | 48 | 99.0% | 10 | 92.9% | 95.0% | 5.0% |
+| 9x11 even | 50 | 99.8% | 52 | 99.1% | 7 | 99.1% | 96.2% | 3.8% |
+| 9x12 odd | 54 | 99.8% | 60 | 99.2% | 9 | 98.7% | 96.0% | 4.0% |
+| 9x12 even | 54 | 99.8% | 60 | 99.2% | 9 | 98.7% | 96.0% | 4.0% |
+| 10x10 odd | 50 | 99.8% | 52 | 99.1% | 10 | 97.2% | 95.6% | 4.4% |
+| 10x10 even | 50 | 99.8% | 52 | 99.1% | 10 | 97.2% | 95.6% | 4.4% |
+| 10x11 odd | 55 | 99.8% | 64 | 99.2% | 9 | 97.1% | 95.7% | 4.3% |
+| 10x11 even | 55 | 99.8% | 64 | 99.2% | 9 | 97.1% | 95.7% | 4.3% |
+| 10x12 odd | 60 | 99.8% | 74 | 99.3% | 11 | 81.0% | 96.1% | 3.9% |
+| 10x12 even | 60 | 99.8% | 74 | 99.3% | 11 | 81.0% | 96.1% | 3.9% |
+| 11x11 odd | 60 | 99.8% | 72 | 99.1% | 20 | 56.3% | 95.4% | 4.6% |
+| 11x11 even | 61 | 99.8% | 84 | 99.2% | 10 | 97.0% | 95.7% | 4.3% |
+| 11x12 odd | 66 | 99.9% | 92 | 99.3% | 11 | 73.4% | 95.9% | 4.1% |
+| 11x12 even | 66 | 99.9% | 92 | 99.3% | 11 | 73.4% | 95.9% | 4.1% |
+| 12x12 odd | 72 | 99.9% | 108 | 99.3% | 19 | 56.7% | 96.1% | 3.9% |
+| 12x12 even | 72 | 99.9% | 108 | 99.3% | 19 | 56.7% | 96.1% | 3.9% |
 
-On boards with an even side (any 6, 8, 10 or 12) the two colourings are the same game (reflecting the board along the even side swaps them, and with kings only the direction of play does not matter), so their rows are identical. Only boards with both sides odd (5, 7, 9 or 11 by 5, 7, 9 or 11) have two different colourings. Every board was checked position by position against the independent
-solver (`engine/tools/kings_check.py`): 0 mismatches. Solving all 42 boards takes about 10 seconds (`sh endgames_page/solve_all.sh OUTDIR`), the checker about 25 seconds on 4 cores.
+On boards with an even side (any 6, 8, 10 or 12) the two colourings are the same game (reflecting the board along the even side swaps them, and with kings only the direction of play does not matter), so their rows are identical. Only boards with both sides odd (5, 7, 9 or 11 by 5, 7, 9 or 11) have two different colourings. Boards up to 7x12 were checked position by position against the independent
+solver (`engine/tools/kings_check.py`): 0 mismatches. The larger boards (8x8 to 12x12) were spot-checked with `engine/tools/kings_sample_check.py` (20,000 random positions each, the Python rules must reproduce every stored value from its successors: 0 inconsistent), and the 10x10 and 12x12 tables are identical to the tables of the existing endgames page (all 122,500 and 368,064 positions). Solving all 72 boards takes about 25 seconds (`sh endgames_page/solve_all.sh OUTDIR`), the checker about 25 seconds on 4 cores.
 
 Two boards stand out: 5x5 even (only 44.4% of the quiet White-to-move positions are won) and 6x6 (78.9% won, 172 of 816 quiet positions drawn);
-on every other board 99.3% to 100% are won.
+on every other board 99.3% to 100% are won. The 7-move rule only matters on the biggest boards: 56.3% of all White-to-move positions on 11x11 and 56.7% on 12x12 are won within 7 White moves (longest wins 20 and 19 moves), against 97% on 10x10.
 
 ## Local page
 
