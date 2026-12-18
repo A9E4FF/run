@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frisian kings endgames on small boards</title>
+<style>
+/*STYLE*/
+main.wide{grid-template-columns:1fr}
+#board{max-height:88vh}
+.bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:1px 0}
+.bar b{display:inline-block;height:14px;background:var(--green);border-radius:2px}
+.bar span.l{width:34px;text-align:right}
+</style>
+</head>
+<body>
+<header><h1>Frisian draughts: kings endgames on small boards</h1><span>2 kings against 1 on 5x5 to 5x12, 6x6 to 6x12 and 7x7 to 7x12, both colourings; exact solver tables, with the 7-move rule (Art. 18)</span>
+ <span class="sz">Board: <select id="boardSel"></select></span></header>
+<main>
+<div id="boardwrap" class="card" style="display:none">
+ <svg id="board" viewBox="0 0 70 70"></svg>
+ <div class="controls">
+  <button id="bFirst" title="First position">⏮</button><button id="bPrev" title="Back">◀</button><button id="bNext" title="Forward">▶</button><button id="bLast" title="Last position">⏭</button>
+  <button id="bFlip" title="Flip board">⇅ Flip</button>
+  <label class="small"><input type="checkbox" id="optNums" checked> numbers</label>
+  <span id="status" class="small" style="margin-left:auto"></span>
+ </div>
+</div>
+<div class="card">
+ <div class="tabs"><button data-tab="master" class="on">Master table</button><button data-tab="train">Trainer</button><button data-tab="over">Overview</button><button data-tab="draws">Draws</button><button data-tab="long">Longest wins</button></div>
+
+ <section class="pane on" id="p-master">
+  <h2>All boards compared</h2>
+  <p>2 kings against 1 king, exact values (no move limit). Click a column heading to sort, click a row to open that board in the trainer. <b>2K</b> is the side with 2 kings (shown as White), <b>quiet</b> means neither side has a capture. Percentages are of all positions of that kind.</p>
+  <div class="pre">
+    <label><input type="checkbox" id="mBoth" checked> show both colourings</label>
+    <span class="small">odd = dark squares have (rank + file) odd, counted from the top-left corner; even = the other colouring</span>
+  </div>
+  <div style="overflow:auto"><table id="masterT"></table></div>
+  <p class="note" id="masterNote"></p>
+ </section>
+
+ <section class="pane" id="p-train">
+   <div class="pre"><button id="bRandom">Random quiet position</button><button id="bEdit">Set up position</button><button id="bUndo">Take back</button></div>
+   <div class="pre">
+     I play: <select id="mySide"><option value="0">White (the 2 kings)</option><option value="1">Black (the lone king)</option><option value="2" selected>Both sides</option></select>
+     <label><input type="checkbox" id="optOutcomes" checked> show move outcomes</label>
+     <label><input type="checkbox" id="optRule" checked> apply the 7-move rule</label>
+   </div>
+   <div id="editRow" class="pre" style="display:none">
+     <span class="small">Click a square to cycle empty → white king → black king (at most 2 white kings, 1 black). Side to move:</span>
+     <select id="editSide"><option value="0">White</option><option value="1">Black</option></select>
+     <button id="bEditDone" class="primary">Done</button>
+   </div>
+   <div id="evalBox" class="eval">…</div>
+   <div class="pre"><button id="bBest" class="primary">Play the best move</button><button id="bAuto">Play out the best line</button></div>
+   <div id="moves"></div>
+   <div id="outcomes"></div>
+   <p class="note">Every value is exact (no move limit), from the solver table. White has the kings. Kings move any distance along the diagonals and capture in all eight directions: diagonally, and along rows and columns over the next dark square. Captures are compulsory and the most kings must be taken. With 1 king against 1 the game is a draw unless a capture is forced (Art. 21). Click a king, then a square. <b>7-move rule:</b> counted from the first position of the line; the page shows how many White moves are left.</p>
+ </section>
+
+ <section class="pane" id="p-over">
+  <div id="overText"></div>
+  <h2>How long do the wins take?</h2>
+  <div class="pre"><button id="hW" class="on">White to move</button><button id="hB">Black to move</button><span class="small">quiet positions (no capture for either side), number of White moves to the capture</span></div>
+  <div id="hist"></div>
+  <h2>Where the lone king stands</h2>
+  <div class="pre"><button id="mW" class="on">White to move</button><button id="mB">Black to move</button>
+   <select id="mMetric"><option value="in7">won within 7 White moves (%)</option><option value="won">won with no move limit (%)</option><option value="long">longest win (White moves)</option></select></div>
+  <p class="small">Each square: the lone king on it, over all quiet placements of the two white kings. Hover for numbers, click to load the longest win from that square.</p>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+   <svg id="heat" viewBox="0 0 70 70" style="width:100%;max-width:380px;border-radius:3px"></svg>
+   <div id="heatLegend" class="small"></div>
+  </div>
+ </section>
+
+ <section class="pane" id="p-draws">
+  <h2>Drawn quiet positions (no capture for either side; no move limit)</h2>
+  <p id="drawNote"></p>
+  <div class="pre"><button id="dW" class="on">White to move</button><button id="dB">Black to move</button><span id="dCount" class="small"></span></div>
+  <div class="pre">Lone king on: <select id="dSq"><option value="-1">any square</option></select></div>
+  <div id="drawList" class="list"></div>
+ </section>
+
+ <section class="pane" id="p-long">
+  <h2>The longest wins</h2>
+  <p>Quiet positions with the longest forced win, one per symmetry class. White picks the fastest win, Black the longest defence. Click to load and play out the line, then step through it with the arrows under the board.</p>
+  <div class="pre"><button id="lW" class="on">White to move</button><button id="lB">Black to move</button></div>
+  <div id="longList" class="list"></div>
+ </section>
+</div>
+</main>
+<footer>Tables: engine/tools/kings_solve.cpp (A9E4FF/run), checked position by position against an independent solver built on rules/frisian_ref.py. Dark squares: "odd" = (rank+file) odd, counted from the top-left corner, as on the classic board; "even" = the other colouring. Rules: Official Rules for Frisian Draughts (2011). Local page, no network access.</footer>
+<div id="tip"></div>
+<script>
+const DATA = /*DATA*/;
+const ORDER = Object.keys(DATA);
+const $ = id => document.getElementById(id);
+const tip = $("tip");
+function showTip(e, html){tip.innerHTML=html;tip.style.display="block";tip.style.left=(e.clientX+14)+"px";tip.style.top=(e.clientY+12)+"px"}
+function hideTip(){tip.style.display="none"}
+function b64(s){const bin=atob(s);const a=new Int8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=(bin.charCodeAt(i)<<24)>>24;return a}
+
+// ---------- board geometry ----------
+let KEY, NX, NY, PAR, S, SQR, SQC, IDX, V, N21, SYMS, P;
+const DR=[-1,-1,1,1,-2,2,0,0], DC=[-1,1,-1,1,0,0,-2,2];
+function setBoard(key){
+  KEY=key; const d=DATA[key]; NX=d.nx; NY=d.ny; PAR=d.par; SQR=[];SQC=[];IDX=[];
+  for(let r=0;r<NY;r++){IDX.push(new Array(NX).fill(-1));for(let c=0;c<NX;c++)if((r+c)%2===PAR){IDX[r][c]=SQR.length;SQR.push(r);SQC.push(c)}}
+  S=SQR.length; N21=S*S*S*2; V=b64(d.t);
+  $("board").setAttribute("viewBox",`0 0 ${NX*10} ${NY*10}`);
+  $("heat").setAttribute("viewBox",`0 0 ${NX*10} ${NY*10}`);
+  // symmetries that keep the dark squares dark
+  const ops=[(r,c)=>[r,c],(r,c)=>[c,r],(r,c)=>[NY-1-r,c],(r,c)=>[r,NX-1-c],(r,c)=>[NY-1-r,NX-1-c],(r,c)=>[NX-1-c,NY-1-r],(r,c)=>[c,NY-1-r],(r,c)=>[NX-1-c,r]];
+  SYMS=[];
+  for(const op of ops){
+    const map=[];let ok=true;
+    for(let s=0;s<S&&ok;s++){const [r,c]=op(SQR[s],SQC[s]);if(r<0||r>=NY||c<0||c>=NX||IDX[r][c]<0)ok=false;else map.push(IDX[r][c])}
+    if(ok)SYMS.push(map);
+  }
+  $("boardSel").value=key;
+  buildPositions();
+  heatSide=0;drawSide=0;longSide=0;histSide=0;
+  $("dSq").innerHTML='<option value="-1">any square</option>'+SQR.map((_,s)=>`<option value="${s}">${s+1}</option>`).join("");
+  $("drawNote").textContent=`${NX}x${NY} board, ${S} dark squares, ${SYMS.length} symmetries that keep the dark squares dark. One position per symmetry class; click to load it.`;
+  load(P.quietList[Math.floor(Math.random()*P.quietList.length)].p,"");
+}
+function step(s,d){const r=SQR[s]+DR[d],c=SQC[s]+DC[d];if(r<0||r>=NY||c<0||c>=NX)return -1;return IDX[r][c]}
+
+// ---------- positions ----------
+// p = {w:[squares of white kings], k: black king square or -1, side: 0 white / 1 black}
+function copy(p){return{w:p.w.slice(),k:p.k,side:p.side}}
+function occAt(p,s){if(p.k===s)return 2;if(p.w.includes(s))return 1;return 0}
+function id21(a,b,k,stm){if(a>b)[a,b]=[b,a];return((a*S+b)*S+k)*2+stm}
+function id11(w,k,stm){return N21+(w*S+k)*2+stm}
+function tableVal(p){
+  if(p.k<0||p.w.length===0)return{r:'over',d:0};
+  if(genMoves(p).length===0)return{r:'loss',d:0};
+  const v = p.w.length===2 ? V[id21(p.w[0],p.w[1],p.k,p.side)] : V[id11(p.w[0],p.k,p.side)];
+  if(v===0)return{r:'draw',d:0};
+  return v>0?{r:'win',d:v}:{r:'loss',d:-v};
+}
+function genMoves(p){
+  const mine = p.side===0 ? p.w : (p.k>=0?[p.k]:[]);
+  const enemy = p.side===0 ? (p.k>=0?[p.k]:[]) : p.w;
+  let caps=[];
+  for(const from of mine){
+    const rec=(at,taken)=>{
+      let ext=false;
+      for(let d=0;d<8;d++){
+        let s=step(at,d);
+        const blocked=x=>x!==from&&(mine.includes(x)||enemy.includes(x));
+        while(s>=0&&!blocked(s))s=step(s,d);
+        if(s<0||!enemy.includes(s)||taken.includes(s))continue;
+        const over=s; let l=step(over,d);
+        while(l>=0&&!blocked(l)){ext=true;rec(l,taken.concat([over]));l=step(l,d)}
+      }
+      if(!ext&&taken.length)caps.push({from,to:at,taken:taken.slice()});
+    };
+    rec(from,[]);
+  }
+  if(caps.length){
+    const mx=Math.max(...caps.map(m=>m.taken.length));
+    caps=caps.filter(m=>m.taken.length===mx);
+    const seen=new Set(),out=[];
+    for(const m of caps){const key=m.from+":"+m.to+":"+m.taken.slice().sort((a,b)=>a-b).join(",");if(!seen.has(key)){seen.add(key);out.push(m)}}
+    return out;
+  }
+  const out=[];
+  for(const from of mine)for(let d=0;d<4;d++){let s=step(from,d);while(s>=0&&!occAt(p,s)){out.push({from,to:s,taken:[]});s=step(s,d)}}
+  return out;
+}
+function isQuiet(p){const q={w:p.w,k:p.k,side:1-p.side};return genMoves(p).every(m=>m.taken.length===0)&&genMoves(q).every(m=>m.taken.length===0)}
+function apply(p,m){
+  const q=copy(p);
+  if(p.side===0){q.w=q.w.map(x=>x===m.from?m.to:x);if(m.taken.length)q.k=-1}
+  else{q.k=m.to;q.w=q.w.filter(x=>!m.taken.includes(x))}
+  q.w.sort((a,b)=>a-b);q.side=1-p.side;return q;
+}
+function moveStr(m){return (m.from+1)+(m.taken.length?"x":"-")+(m.to+1)}
+function moveVal(p,m){
+  const q=apply(p,m);
+  if(q.k<0||q.w.length===0)return{r:'win',d:1};
+  if(genMoves(q).length===0)return{r:'win',d:1};
+  const v=tableVal(q);
+  if(v.r==='draw')return{r:'draw',d:0};
+  return v.r==='win'?{r:'loss',d:v.d+1}:{r:'win',d:v.d+1};
+}
+function bestMove(p){
+  const ms=genMoves(p);if(!ms.length)return null;
+  let best=null,bv=null;
+  const score=v=>v.r==='win'?1e6-v.d:v.r==='draw'?0:-1e6+v.d;
+  for(const m of ms){const v=moveVal(p,m);if(!best||score(v)>score(bv)){best=m;bv=v}}
+  return best;
+}
+function canon(p){ // smallest image under the symmetries
+  let best=null;
+  for(const map of SYMS){
+    const w=p.w.map(x=>map[x]).sort((a,b)=>a-b),k=map[p.k];
+    const key=w.join(",")+"|"+k;
+    if(best===null||key<best)best=key;
+  }
+  return best+"|"+p.side;
+}
+// all 2 v 1 positions with their values
+function buildPositions(){
+  const all=[];
+  for(let a=0;a<S;a++)for(let b=a+1;b<S;b++)for(let k=0;k<S;k++){
+    if(k===a||k===b)continue;
+    for(let side=0;side<2;side++){
+      const p={w:[a,b],k,side};
+      const v=V[id21(a,b,k,side)];
+      const ms=genMoves(p);
+      let val=v; if(ms.length===0)val=-127; // no move: lost in 0
+      all.push({p,v:val,quiet:isQuiet(p)});
+    }
+  }
+  // white moves to the capture (quiet positions with a decided result for White)
+  const wm=e=>{ if(e.v===0)return -1; if(e.p.side===0)return e.v>0?(e.v+1)/2:-1; return e.v<0?(e.v===-127?0:-e.v/2):-1};
+  for(const e of all)e.wm=wm(e);
+  P={all,quietList:all.filter(e=>e.quiet)};
+}
+
+// ---------- trainer state ----------
+let flipped=false, editing=false, sel=-1;
+const Tr={hist:[],cur:0};
+function curPos(){return Tr.hist[Tr.cur].p}
+function load(p,note){Tr.hist=[{p:copy(p),m:null}];Tr.cur=0;sel=-1;editing=false;$("editRow").style.display="none";render(note)}
+function play(m){const p=curPos();Tr.hist=Tr.hist.slice(0,Tr.cur+1);Tr.hist.push({p:apply(p,m),m});Tr.cur++;sel=-1;render();setTimeout(autoReply,250)}
+function mySide(){return +$("mySide").value}
+function gameOver(p){return p.k<0||p.w.length===0||genMoves(p).length===0||ruleDraw()}
+function autoReply(){const p=curPos();const me=mySide();if(me===2||p.side===me||gameOver(p))return;const m=bestMove(p);if(m)play(m)}
+function whiteMovesUsed(){let n=0;for(let i=1;i<=Tr.cur;i++){const prev=Tr.hist[i-1].p;if(prev.side===0&&prev.w.length===2&&prev.k>=0)n++}return n}
+function ruleDraw(){if(!$("optRule").checked)return false;const p=curPos();return p.w.length===2&&p.k>=0&&whiteMovesUsed()>=7}
+
+function cell(s){let r=SQR[s],c=SQC[s];if(flipped){r=NY-1-r;c=NX-1-c}return[c*10,r*10]}
+function kingSVG(x,y,white,ring){
+  const fill=white?"#f6f6f6":"#262626", stroke=white?"#888":"#000", cr=white?"#b8860b":"#d59020";
+  return `<g pointer-events="none"><circle cx="${x+5}" cy="${y+5.3}" r="4.1" fill="${stroke}" opacity=".5"/><circle cx="${x+5}" cy="${y+5}" r="4.1" fill="${fill}" stroke="${stroke}" stroke-width=".35"/>${ring?`<circle cx="${x+5}" cy="${y+5}" r="4.5" fill="none" stroke="#629924" stroke-width=".7"/>`:""}<path d="M${x+2.9} ${y+6.3} L${x+2.6} ${y+3.6} L${x+3.9} ${y+4.8} L${x+5} ${y+3.2} L${x+6.1} ${y+4.8} L${x+7.4} ${y+3.6} L${x+7.1} ${y+6.3} Z" fill="${cr}"/></g>`;
+}
+function boardSVG(p,opts){
+  let s="";const nums=$("optNums").checked;
+  const lm=opts.last, targets=opts.targets||[];
+  for(let r=0;r<NY;r++)for(let c=0;c<NX;c++){
+    const dark=(r+c)%2===PAR;const rr=flipped?NY-1-r:r,cc=flipped?NX-1-c:c;
+    s+=`<rect x="${cc*10}" y="${rr*10}" width="10" height="10" fill="${dark?'#b58863':'#f0d9b5'}"/>`;
+  }
+  if(lm){for(const q of [lm.from,lm.to]){const[x,y]=cell(q);s+=`<rect x="${x}" y="${y}" width="10" height="10" fill="#9bc70066"/>`}}
+  for(let q=0;q<S;q++){const[x,y]=cell(q);
+    if(nums)s+=`<text x="${x+0.8}" y="${y+2.6}" font-size="2.2" fill="#f0d9b5" opacity=".75" pointer-events="none">${q+1}</text>`;
+    if(targets.includes(q))s+=`<circle cx="${x+5}" cy="${y+5}" r="1.6" fill="#629924aa" pointer-events="none"/>`;
+  }
+  for(const w of p.w){const[x,y]=cell(w);s+=kingSVG(x,y,true,w===sel)}
+  if(p.k>=0){const[x,y]=cell(p.k);s+=kingSVG(x,y,false,p.k===sel)}
+  for(let q=0;q<S;q++){const[x,y]=cell(q);s+=`<rect class="click" data-sq="${q}" x="${x}" y="${y}" width="10" height="10" fill="transparent"/>`}
+  return s;
+}
+function sideName(p){return p.side===0?"White":"Black"}
+function fmt(v){
+  if(v.r==='draw')return`<span class="tag draw">draw</span>`;
+  if(v.r==='win')return`<span class="tag win">win in ${v.d}</span>`;
+  return`<span class="tag loss">loss in ${v.d}</span>`;
+}
+function render(note){
+  const p=curPos(), h=Tr.hist[Tr.cur];
+  const ms=gameOver(p)?[]:genMoves(p);
+  let targets=[];
+  if(!editing&&sel>=0)targets=ms.filter(m=>m.from===sel).map(m=>m.to);
+  $("board").innerHTML=boardSVG(p,{last:h.m,targets});
+  $("status").textContent=editing?"setting up":`${sideName(p)} to move`;
+  // evaluation
+  const v=tableVal(p);const box=$("evalBox");let html="",cls="";
+  if(editing){html="Set up a position, then press Done."}
+  else if(v.r==='over'){html=`<b>Game over.</b> ${p.k<0?"The lone king is taken: White wins.":"Both white kings are taken: Black wins."}`;cls=p.k<0?"win":"loss"}
+  else if(genMoves(p).length===0){html=`<b>${sideName(p)} cannot move and loses.</b>`;cls=p.side===0?"loss":"win"}
+  else{
+    const side=sideName(p), whiteWins=(v.r==='win')===(p.side===0);
+    if(p.w.length===1){
+      html=`<b>1 king against 1</b>: ${v.r==='draw'?'a draw (Art. 21)':(whiteWins?'White':'Black')+' wins in '+v.d+' plies (forced capture)'}. ${side} to move.`;
+      cls=v.r==='draw'?'draw':(whiteWins?'win':'loss');
+    } else if(v.r==='draw'){cls="draw";html=`<b>Draw</b> even without a move limit. ${side} to move.`}
+    else{
+      cls=whiteWins?"win":"loss";
+      const wm=p.side===0?(v.d+1)/2:v.d/2;
+      html=`<b>${whiteWins?'White':'Black'} wins</b> in ${v.d} plies (${wm} White move${wm===1?'':'s'}). ${side} to move.`;
+      if(whiteWins){
+        const used=whiteMovesUsed(), left=7-used;
+        if(!$("optRule").checked){}
+        else if(used>=7){cls="draw";html=`<b>Draw by the 7-move rule</b>: White has used 7 moves without winning. (Without the rule: White wins in ${v.d} plies.)`}
+        else if(wm<=left)html+=`<br>7-move rule: ${used} of 7 White moves used, <span class="hl">the win is in time</span> (${left} left).`;
+        else {cls="draw";html+=`<br>7-move rule: ${used} of 7 White moves used, ${left} left: <span class="hl">too slow, a draw under Art. 18</span>.`}
+      }
+    }
+  }
+  box.className="eval "+cls;box.innerHTML=(note?note+" ":"")+html;
+  // move list
+  let mh="";
+  for(let i=1;i<Tr.hist.length;i++){const e=Tr.hist[i];mh+=`<span data-i="${i}" class="${i===Tr.cur?'cur':''} ${e.p.side===1?'w':''}">${moveStr(e.m)}</span>`}
+  $("moves").innerHTML=mh;
+  document.querySelectorAll("#moves span").forEach(el=>el.onclick=()=>{Tr.cur=+el.dataset.i;sel=-1;render()});
+  // outcomes
+  const oc=$("outcomes");
+  if(!editing&&$("optOutcomes").checked&&ms.length&&!ruleDraw()){
+    const rows=ms.map(m=>({m,v:moveVal(p,m)}));
+    const sc=v=>v.r==='win'?1e6-v.d:v.r==='draw'?0:-1e6+v.d;
+    rows.sort((a,b)=>sc(b.v)-sc(a.v));
+    oc.innerHTML=`<table><tr><th>Move</th><th>Result for ${sideName(p)}</th></tr>`+rows.map((r,i)=>`<tr class="mv" data-i="${i}"><td>${moveStr(r.m)}</td><td>${fmt(r.v)}</td></tr>`).join("")+"</table>";
+    oc.querySelectorAll("tr.mv").forEach(tr=>tr.onclick=()=>play(rows[+tr.dataset.i].m));
+  } else oc.innerHTML="";
+  $("bBest").disabled=editing||gameOver(p)||!ms.length;
+  $("bAuto").disabled=$("bBest").disabled;
+}
+$("board").addEventListener("click",e=>{
+  const sq=e.target.dataset&&e.target.dataset.sq;if(sq===undefined)return;const q=+sq;
+  if(editing){
+    const p=curPos();
+    if(p.w.includes(q)){p.w=p.w.filter(x=>x!==q);p.k=p.k;p.k=q;}
+    else if(p.k===q)p.k=-1;
+    else if(p.w.length<2)p.w.push(q);
+    else if(p.k<0)p.k=q;
+    p.w.sort((a,b)=>a-b);render();return;
+  }
+  const p=curPos();if(gameOver(p))return;
+  const me=mySide();if(me!==2&&p.side!==me)return;
+  const ms=genMoves(p);
+  if(sel>=0){const m=ms.find(m=>m.from===sel&&m.to===q);if(m){play(m);return}}
+  sel=ms.some(m=>m.from===q)?q:-1;render();
+});
+$("bFirst").onclick=()=>{Tr.cur=0;sel=-1;render()};
+$("bPrev").onclick=()=>{if(Tr.cur>0)Tr.cur--;sel=-1;render()};
+$("bNext").onclick=()=>{if(Tr.cur<Tr.hist.length-1)Tr.cur++;sel=-1;render()};
+$("bLast").onclick=()=>{Tr.cur=Tr.hist.length-1;sel=-1;render()};
+$("bFlip").onclick=()=>{flipped=!flipped;render();drawHeat()};
+$("optNums").onchange=()=>{render();drawHeat()};
+$("optOutcomes").onchange=()=>render();$("optRule").onchange=()=>render();
+$("bUndo").onclick=()=>{if(Tr.cur>0){Tr.cur--;Tr.hist=Tr.hist.slice(0,Tr.cur+1);sel=-1;render()}};
+$("bBest").onclick=()=>{const m=bestMove(curPos());if(m)play(m)};
+function playOut(){const start=Tr.cur;for(let i=0;i<60;i++){const p=curPos();if(p.k<0||p.w.length===0||genMoves(p).length===0)break;if(p.w.length===2&&tableVal(p).r==='draw'&&i>0)break;const m=bestMove(p);if(!m)break;Tr.hist=Tr.hist.slice(0,Tr.cur+1);Tr.hist.push({p:apply(p,m),m});Tr.cur++}Tr.cur=start;sel=-1;render()}
+$("bAuto").onclick=playOut;
+$("bRandom").onclick=()=>{const q=P.quietList.filter(e=>e.p.side===0&&e.v!==0);const e=q[Math.floor(Math.random()*q.length)];load(e.p,"")};
+$("bEdit").onclick=()=>{editing=true;$("editRow").style.display="flex";$("editSide").value=curPos().side;render()};
+$("bEditDone").onclick=()=>{
+  const p=curPos();
+  if(p.k<0||p.w.length<1){alert("Need at least one white king and one black king.");return}
+  p.side=+$("editSide").value;Tr.hist=[{p:copy(p),m:null}];Tr.cur=0;editing=false;$("editRow").style.display="none";render();
+};
+function showLine(p){load(p,"");playOut()}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll(".pane").forEach(x=>x.classList.toggle("on",x.id==="p-"+b.dataset.tab));
+  showTab(b.dataset.tab);
+});
+function showTab(tab){
+  document.querySelector("main").classList.toggle("wide",tab==="master");
+  $("boardwrap").style.display=tab==="master"?"none":"";
+  if(tab==="master")masterTable();
+  if(tab==="over"){overview();hist();drawHeat()}
+  if(tab==="draws")drawsTab();
+  if(tab==="long")longTab();
+}
+
+// ---------- overview ----------
+let histSide=0,heatSide=0,drawSide=0,longSide=0;
+function setToggle(a,b,v){$(a).classList.toggle("on",v===0);$(b).classList.toggle("on",v===1)}
+function pct(a,b){return b?(100*a/b).toFixed(1)+"%":"-"}
+function overview(){
+  let h=`<h2>${NX}x${NY} board, ${S} dark squares (${KEY.endsWith("o")?"odd":"even"} colouring)</h2><table><tr><th>2 kings against 1</th><th class="n">positions</th><th class="n">won by White</th><th class="n">drawn</th><th class="n">won by Black</th><th class="n">longest White win</th><th class="n">White wins in 7 moves</th></tr>`;
+  for(const stm of [0,1])for(const quiet of [false,true]){
+    const L=P.all.filter(e=>e.p.side===stm&&(!quiet||e.quiet));
+    const ww=L.filter(e=>e.wm>=0),dr=L.filter(e=>e.v===0),bw=L.filter(e=>e.wm<0&&e.v!==0);
+    const mx=Math.max(0,...ww.map(e=>e.wm));
+    const in7=ww.filter(e=>e.wm<=7).length;
+    h+=`<tr><td>${stm===0?"White":"Black"} to move${quiet?", quiet":""}</td><td class="n">${L.length}</td><td class="n">${ww.length} (${pct(ww.length,L.length)})</td><td class="n">${dr.length}</td><td class="n">${bw.length}</td><td class="n">${mx} move${mx===1?"":"s"}</td><td class="n">${in7} (${pct(in7,L.length)})</td></tr>`;
+  }
+  h+=`</table><p class="note">Quiet: neither side has a capture. "Black wins" means the lone king takes both white kings. With 1 king against 1 the game is a draw unless a capture is forced; the lone king never wins a quiet position.</p>`;
+  $("overText").innerHTML=h;
+}
+function hist(){
+  const L=P.quietList.filter(e=>e.p.side===histSide&&e.wm>=0);
+  const cnt={};for(const e of L)cnt[e.wm]=(cnt[e.wm]||0)+1;
+  const mx=Math.max(0,...Object.keys(cnt).map(Number)),top=Math.max(1,...Object.values(cnt));
+  let h="";for(let i=0;i<=mx;i++){const c=cnt[i]||0;h+=`<div class="bar"><span class="l">${i}</span><b style="width:${Math.round(260*c/top)}px"></b><span>${c}</span></div>`}
+  $("hist").innerHTML=h||"<p class='small'>no wins</p>";
+}
+$("hW").onclick=()=>{histSide=0;setToggle("hW","hB",0);hist()};$("hB").onclick=()=>{histSide=1;setToggle("hW","hB",1);hist()};
+function heatData(){
+  const m=[];for(let k=0;k<S;k++)m.push({n:0,won:0,in7:0,long:0,best:null});
+  for(const e of P.quietList){if(e.p.side!==heatSide)continue;const c=m[e.p.k];c.n++;if(e.wm>=0){c.won++;if(e.wm<=7)c.in7++;if(e.wm>=c.long){c.long=e.wm;c.best=e.p}}}
+  return m;
+}
+function drawHeat(){
+  if(!$("p-over").classList.contains("on"))return;
+  const metric=$("mMetric").value,m=heatData();let s="";
+  const val=c=>metric==="long"?c.long:100*(metric==="won"?c.won:c.in7)/Math.max(1,c.n);
+  const mx=metric==="long"?Math.max(1,...m.map(c=>c.long)):100;
+  for(let r=0;r<NY;r++)for(let c=0;c<NX;c++){const dark=(r+c)%2===PAR;const rr=flipped?NY-1-r:r,cc=flipped?NX-1-c:c;s+=`<rect x="${cc*10}" y="${rr*10}" width="10" height="10" fill="${dark?'#3a3835':'#2a2826'}"/>`}
+  for(let q=0;q<S;q++){
+    const[x,y]=cell(q),c=m[q];if(!c.n)continue;const v=val(c)/mx;
+    const col=metric==="long"?`hsl(${40-40*v},70%,${30+25*v}%)`:`hsl(${120*v},60%,${22+14*v}%)`;
+    s+=`<rect class="hc" data-sq="${q}" x="${x}" y="${y}" width="10" height="10" fill="${col}" style="cursor:pointer"/><text x="${x+5}" y="${y+6.3}" font-size="3.6" text-anchor="middle" fill="#fff" pointer-events="none">${metric==="long"?c.long:Math.round(val(c))}</text>`;
+  }
+  $("heat").innerHTML=s;
+  $("heat").querySelectorAll(".hc").forEach(el=>{
+    const c=m[+el.dataset.sq];
+    el.onmousemove=e=>showTip(e,`square ${(+el.dataset.sq)+1}: ${c.n} quiet positions, won ${c.won} (${pct(c.won,c.n)}), within 7 moves ${c.in7}, longest ${c.long} moves`);
+    el.onmouseleave=hideTip;
+    el.onclick=()=>{if(c.best)showLine(c.best)};
+  });
+  $("heatLegend").textContent=metric==="long"?"longest win in White moves":"percent of quiet positions with the lone king on that square";
+}
+$("mW").onclick=()=>{heatSide=0;setToggle("mW","mB",0);drawHeat()};$("mB").onclick=()=>{heatSide=1;setToggle("mW","mB",1);drawHeat()};$("mMetric").onchange=drawHeat;
+
+// ---------- draws and longest wins ----------
+function classes(list){const seen=new Set(),out=[];for(const e of list){const k=canon(e.p);if(!seen.has(k)){seen.add(k);out.push(e)}}return out}
+function posLabel(e){return `White ${e.p.w.map(x=>x+1).join(", ")}  ·  Black ${e.p.k+1}`}
+function drawsTab(){
+  const sq=+$("dSq").value;
+  const all=P.quietList.filter(e=>e.p.side===drawSide&&e.v===0&&(sq<0||e.p.k===sq));
+  const L=classes(all);
+  $("dCount").textContent=`${all.length} positions in ${L.length} classes`;
+  const box=$("drawList");box.innerHTML=L.map((e,i)=>`<div data-i="${i}">${posLabel(e)}</div>`).join("")||"<div>none</div>";
+  box.querySelectorAll("div[data-i]").forEach(d=>d.onclick=()=>{load(L[+d.dataset.i].p,"")});
+}
+$("dW").onclick=()=>{drawSide=0;setToggle("dW","dB",0);drawsTab()};$("dB").onclick=()=>{drawSide=1;setToggle("dW","dB",1);drawsTab()};$("dSq").onchange=drawsTab;
+function longTab(){
+  const all=P.quietList.filter(e=>e.p.side===longSide&&e.wm>=0).sort((a,b)=>b.wm-a.wm);
+  const L=classes(all).slice(0,60);
+  $("longList").innerHTML=L.map((e,i)=>`<div data-i="${i}">${e.wm} White move${e.wm===1?"":"s"} · ${posLabel(e)}</div>`).join("")||"<div>none</div>";
+  $("longList").querySelectorAll("div[data-i]").forEach(d=>d.onclick=()=>showLine(L[+d.dataset.i].p));
+}
+$("lW").onclick=()=>{longSide=0;setToggle("lW","lB",0);longTab()};$("lB").onclick=()=>{longSide=1;setToggle("lW","lB",1);longTab()};
+
+$("boardSel").innerHTML=ORDER.map(k=>`<option value="${k}">${k.slice(0,-1)} ${k.endsWith("o")?"odd":"even"}</option>`).join("");
+$("boardSel").onchange=()=>{setBoard($("boardSel").value);showTab(document.querySelector(".tabs button.on").dataset.tab)};
+
+// ---------- master table ----------
+let mSort={col:0,dir:1};
+function statRow(key,stm,quiet){return DATA[key].stats.rows.find(r=>r.stm===stm&&r.quiet===quiet)}
+function masterRows(){
+  const show=$("mBoth").checked;
+  return ORDER.filter(k=>show||k.endsWith("o")).map(key=>{
+    const d=DATA[key],wa=statRow(key,"W",false),wq=statRow(key,"W",true),ba=statRow(key,"B",false),bq=statRow(key,"B",true);
+    const P=(a,b)=>b?100*a/b:0;
+    return {key,d,cells:[
+      d.nx*100+d.ny+(d.par?0:.5), d.stats.squares,
+      P(wq.won,wq.n), wq.drawn, P(wa.won,wa.n), wa.longest, P(wa.in7,wa.n),
+      P(bq.won,bq.n), P(bq.drawn,bq.n), P(ba.won,ba.n), ba.longest]};
+  });
+}
+function masterTable(){
+  const heads=["Board","Dark squares","2K to move: quiet won %","quiet drawn (count)","all won %","longest win (moves)","won in 7 moves %","Lone king to move: quiet 2K wins %","quiet drawn %","all 2K wins %","longest (moves)"];
+  const rows=masterRows();
+  rows.sort((a,b)=>(a.cells[mSort.col]-b.cells[mSort.col])*mSort.dir||a.cells[0]-b.cells[0]);
+  const f=(v,i)=>i===0||i===1||i===3||i===5||i===10?String(v):v.toFixed(1)+"%";
+  let h="<tr>"+heads.map((x,i)=>`<th class="n" data-c="${i}" style="cursor:pointer;${i===0?'text-align:left':''}">${x}${mSort.col===i?(mSort.dir>0?" ▲":" ▼"):""}</th>`).join("")+"</tr>";
+  for(const r of rows){
+    const name=`${r.d.nx}x${r.d.ny} ${r.d.par?"odd":"even"}`;
+    h+=`<tr class="mv" data-k="${r.key}"><td>${name}</td>`+r.cells.slice(1).map((v,i)=>`<td class="n">${f(v,i+1)}</td>`).join("")+"</tr>";
+  }
+  $("masterT").innerHTML=h;
+  $("masterT").querySelectorAll("th").forEach(th=>th.onclick=()=>{const c=+th.dataset.c;if(mSort.col===c)mSort.dir=-mSort.dir;else{mSort.col=c;mSort.dir=c===0?1:-1}masterTable()});
+  $("masterT").querySelectorAll("tr.mv").forEach(tr=>tr.onclick=()=>{setBoard(tr.dataset.k);document.querySelector('.tabs button[data-tab=train]').click()});
+  $("masterNote").innerHTML="On boards with an even side (any 6, 8, 10 or 12) the two colourings are the same game: reflecting the board along the even side swaps them, and with kings only the direction of play does not matter, so both rows show identical numbers. Only boards with both sides odd (5, 7, 9 or 11 by 5, 7, 9 or 11) have two different colourings. The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced.";
+}
+$("mBoth").onchange=masterTable;
+setBoard("7x7o");showTab("master");
+</script>
+</body>
+</html>

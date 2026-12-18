@@ -42,7 +42,7 @@ void eval_init() {
 
       std::cout << "init eval: network " << file_name << std::endl;
 
-   } else if (var::Board_Size == 12) {
+   } else if (var::Variant == var::Frisian && var::Board_Size == 12) {
 
       nn12::init();
 

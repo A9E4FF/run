@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Reference rules and move generator for Frisian draughts on an N x N board.
+"""Reference rules and move generator for Frisian draughts on an X x Y board.
+
+The board is given as N (an N x N board, dark squares (r + c) odd) or as a tuple (X, Y, parity): X files, Y ranks,
+5 <= X, Y <= 12, dark squares (r + c) % 2 == parity (1 = classic colouring, 0 = the other one).  On the command
+line a board is written N, XxY, or XxYe / XxYo (e = even colouring, o = odd, the default).
 
 Deliberately simple and coordinate based (no bitboards, no arrays of indices) so
 that it can be checked by reading and used to test the C++ move generator in
@@ -7,10 +11,10 @@ movegen.cpp.  N = 10 is the classic Frisian board (used to validate this file
 against Scan); N = 12 is the 72-square board this folder is about.
 
 Board geometry
-  Dark squares are (r, c) with (r + c) odd.  Numbering for output: dark squares
-  are numbered 1..N*N/2 row by row from the top (row 0), left to right, the same
+  Dark squares are (r, c) with (r + c) % 2 == parity (default 1: odd).  Numbering for output: dark
+  squares are numbered 1..(number of dark squares) row by row from the top (row 0), left to right, the same
   convention as scan/tools/difftest.cpp.  Black men start in rows 0..R-1 and white
-  men in rows N-R..N-1, with R = N/2 - 1 rows each (4 for N=10, 5 for N=12).
+  men in rows Y-R..Y-1, with R = (Y-2)//2 rows each (4 for 10, 5 for 12; 2 or 3 rows stay free between the sides).
 
 Rules implemented (the spec for both implementations)
   * Steps: the eight "neighbour" vectors (-1,-1) (-1,1) (1,-1) (1,1) (-2,0) (2,0)
@@ -68,6 +72,8 @@ class Position:
 
     def __init__(self, n, board, side, streak=None):
         self.n = n
+        self.nx, self.ny, self.par = spec(n)
+        self.numbers = _numbers(self.nx, self.ny, self.par)
         self.board = dict(board)
         self.side = side
         self.streak = {WHITE: None, BLACK: None}
@@ -78,7 +84,7 @@ class Position:
 
     def inside(self, p):
         r, c = p
-        return 0 <= r < self.n and 0 <= c < self.n and (r + c) % 2 == 1
+        return 0 <= r < self.ny and 0 <= c < self.nx and (r + c) % 2 == self.par
 
     def owner(self, piece):
         return piece[0]
@@ -89,25 +95,60 @@ class Position:
     def has_men(self, side):
         return any(v[0] == side and v[1] == "m" for v in self.board.values())
 
-    @staticmethod
-    def square_number(n, p):
-        r, c = p
-        return r * (n // 2) + c // 2 + 1
-
     def num(self, p):
-        return self.square_number(self.n, p)
+        return self.numbers[p]
+
+
+def spec(n):
+    """(files, ranks, parity) of a board given as N or as a tuple."""
+    if isinstance(n, int):
+        return n, n, 1
+    return n
+
+
+_NUMBERS = {}
+
+
+def _numbers(nx, ny, par):
+    key = (nx, ny, par)
+    if key not in _NUMBERS:
+        d = {}
+        for r in range(ny):
+            for c in range(nx):
+                if (r + c) % 2 == par:
+                    d[(r, c)] = len(d) + 1
+        _NUMBERS[key] = d
+    return _NUMBERS[key]
+
+
+def board_name(n):
+    nx, ny, par = spec(n)
+    return "%d" % nx if (nx, ny, par) == (nx, nx, 1) else "%dx%d%s" % (nx, ny, "o" if par else "e")
+
+
+def parse_board(text):
+    """'10', '7x9' or '7x9e' -> board spec."""
+    par = 1
+    if text[-1] in "oe":
+        par = 1 if text[-1] == "o" else 0
+        text = text[:-1]
+    if "x" in text:
+        x, y = text.split("x")
+        return (int(x), int(y), par)
+    return int(text) if par == 1 else (int(text), int(text), 0)
 
 
 def start_position(n):
-    rows = n // 2 - 1
+    nx, ny, par = spec(n)
+    rows = (ny - 2) // 2
     board = {}
-    for r in range(n):
-        for c in range(n):
-            if (r + c) % 2 != 1:
+    for r in range(ny):
+        for c in range(nx):
+            if (r + c) % 2 != par:
                 continue
             if r < rows:
                 board[(r, c)] = "bm"
-            elif r >= n - rows:
+            elif r >= ny - rows:
                 board[(r, c)] = "wm"
     return Position(n, board, WHITE)
 
@@ -234,7 +275,7 @@ def apply_move(pos, move):
     was_king = pos.is_king(piece)
     for q in taken:
         del board[q]
-    if not was_king and ((side == WHITE and end[0] == 0) or (side == BLACK and end[0] == n - 1)):
+    if not was_king and ((side == WHITE and end[0] == 0) or (side == BLACK and end[0] == pos.ny - 1)):
         piece = side + "k"
     board[end] = piece
     new = Position(n, board, opp)
@@ -288,8 +329,8 @@ def position_line(pos):
     for side in (WHITE, BLACK):
         s = pos.streak.get(side)
         st.append("-" if not s else "%d,%d" % (pos.num(s[0]), s[1]))
-    return "N=%d\tside=%s\tstreak_w=%s\tstreak_b=%s\tpieces=%s\tmoves=%s" % (
-        pos.n, pos.side, st[0], st[1], ",".join(pieces), ";".join(canonical_moves(pos)))
+    return "N=%s\tside=%s\tstreak_w=%s\tstreak_b=%s\tpieces=%s\tmoves=%s" % (
+        board_name(pos.n), pos.side, st[0], st[1], ",".join(pieces), ";".join(canonical_moves(pos)))
 
 
 def playouts(n, games, seed, max_plies=400):
@@ -319,10 +360,10 @@ def parse_pieces(text, n):
 
 
 def _num_to_rc(n, num):
-    idx = num - 1
-    r = idx // (n // 2)
-    c = 2 * (idx % (n // 2)) + (1 if r % 2 == 0 else 0)
-    return r, c
+    for rc, k in _numbers(*spec(n)).items():
+        if k == num:
+            return rc
+    raise ValueError(num)
 
 
 def main(argv):
@@ -338,13 +379,13 @@ def main(argv):
         return 2
     cmd = argv[1]
     if cmd == "perft":
-        n, depth = int(argv[2]), int(argv[3])
+        n, depth = parse_board(argv[2]), int(argv[3])
         pos = start_position(n)
         for d in range(1, depth + 1):
-            print("N=%d depth %d  nodes %d" % (n, d, perft(pos, d)))
+            print("N=%s depth %d  nodes %d" % (board_name(n), d, perft(pos, d)))
         return 0
     if cmd == "playouts":
-        n, games, seed, out = int(argv[2]), int(argv[3]), int(argv[4]), argv[5]
+        n, games, seed, out = parse_board(argv[2]), int(argv[3]), int(argv[4]), argv[5]
         lines = playouts(n, games, seed)
         with open(out, "w") as f:
             f.write("\n".join(lines) + "\n")

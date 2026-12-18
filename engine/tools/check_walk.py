@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay a walk file written by `perft N walk ...` in the independent Python reference.
 
-    python3 check_walk.py WALKFILE N [maleys]      (N = 8, 10 or 12; the reference is in ../../rules)
+    python3 check_walk.py WALKFILE N [maleys]      (N = 10, or XxY, XxYe for X files, Y ranks, 5 to 12, e = even colouring; the reference is in ../../rules)
 
 For every position of every game the reference must produce the same sorted move list as the
 engine, and the move the engine played must be legal in the reference.  Prints the counts and the
@@ -17,7 +17,7 @@ import frisian_ref as ref
 if len(sys.argv) not in (3, 4):
     sys.exit(__doc__)
 
-path, n = sys.argv[1], int(sys.argv[2])
+path, n = sys.argv[1], ref.parse_board(sys.argv[2])
 if len(sys.argv) == 4 and sys.argv[3] == "maleys":
     ref.MALEYS = True
 
@@ -47,5 +47,5 @@ for line in open(path):
             pos = ref.apply_move(pos, m); break
     else:
         print('chosen move not legal in reference:', chosen); bad += 1; break
-print('N=%d%s games %d plies %d mismatches %d positions_with_kings %d restricted_positions %d'
-      % (n, ' maleys' if ref.MALEYS else '', games, plies, bad, kings_seen, restricted))
+print('N=%s%s games %d plies %d mismatches %d positions_with_kings %d restricted_positions %d'
+      % (ref.board_name(n), ' maleys' if ref.MALEYS else '', games, plies, bad, kings_seen, restricted))

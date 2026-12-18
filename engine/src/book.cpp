@@ -80,7 +80,7 @@ void init() {
    }
 
    std::cout << "init book" << std::endl;
-   G_Book.load(std::string("data/book") + var::variant_name());
+   G_Book.load("data/book_frisian10");
    G_Loaded = true;
 }
 

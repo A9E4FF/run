@@ -1,9 +1,9 @@
-// perft and random-game walks for the unified engine, any board size (8, 10 or 12).
+// perft and random-game walks for the unified engine, any board size X x Y (5 to 12).
 //
 //   perft VARIANT depth                 node counts from the start position, depths 1..depth
 //   perft VARIANT walk games seed out   random games; every position with its sorted move list
 //                                       and the move played (checked by check_walk.py)
-//   VARIANT = frisian8, frisian10, frisian12 or maleys10
+//   VARIANT = frisianN, frisianXxY (e.g. frisian7x9), with suffix o or e for the dark-square colouring, or maleys10
 //
 // build: see Makefile; run from the engine folder.
 
