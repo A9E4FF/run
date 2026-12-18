@@ -1,4 +1,4 @@
-# 2 kings against 1 king on 5x5, 5x6 to 5x12 and 7x7 (both colourings)
+# 2 kings against 1 king on 5x5 to 5x12, 6x6 to 6x12 and 7x7 to 7x12 (both colourings)
 
 Exact retrograde analysis with the engine's own rules (`engine/tools/kings_solve.cpp`). Kings only, so the king
 restriction does not apply; no move limit and no repetition rule; a side that cannot move has lost; a capture is
@@ -78,14 +78,38 @@ Board = files x ranks and colouring. "2K" = the side with 2 kings (White). WtM =
 | 5x11 even | 28 | 99.6% | 16 | 98.9% | 6 | 98.9% | 97.8% | 2.2% |
 | 5x12 odd | 30 | 99.5% | 23 | 98.8% | 7 | 98.8% | 96.2% | 3.8% |
 | 5x12 even | 30 | 99.5% | 23 | 98.8% | 7 | 98.8% | 96.2% | 3.8% |
+| 6x6 odd | 18 | 78.9% | 172 | 88.5% | 6 | 88.5% | 62.7% | 37.3% |
+| 6x6 even | 18 | 78.9% | 172 | 88.5% | 6 | 88.5% | 62.7% | 37.3% |
+| 6x7 odd | 21 | 99.7% | 4 | 98.5% | 7 | 98.5% | 96.2% | 3.8% |
+| 6x7 even | 21 | 99.7% | 4 | 98.5% | 7 | 98.5% | 96.2% | 3.8% |
+| 6x8 odd | 24 | 99.8% | 4 | 98.8% | 6 | 98.8% | 96.9% | 3.1% |
+| 6x8 even | 24 | 99.8% | 4 | 98.8% | 6 | 98.8% | 96.9% | 3.1% |
+| 6x9 odd | 27 | 99.7% | 10 | 98.7% | 7 | 98.7% | 97.0% | 3.0% |
+| 6x9 even | 27 | 99.7% | 10 | 98.7% | 7 | 98.7% | 97.0% | 3.0% |
+| 6x10 odd | 30 | 99.7% | 14 | 98.8% | 7 | 98.8% | 96.7% | 3.3% |
+| 6x10 even | 30 | 99.7% | 14 | 98.8% | 7 | 98.8% | 96.7% | 3.3% |
+| 6x11 odd | 33 | 99.6% | 22 | 98.7% | 8 | 98.7% | 96.5% | 3.5% |
+| 6x11 even | 33 | 99.6% | 22 | 98.7% | 8 | 98.7% | 96.5% | 3.5% |
+| 6x12 odd | 36 | 99.7% | 28 | 98.8% | 7 | 98.8% | 96.2% | 3.8% |
+| 6x12 even | 36 | 99.7% | 28 | 98.8% | 7 | 98.8% | 96.2% | 3.8% |
 | 7x7 odd | 24 | 99.6% | 8 | 98.3% | 7 | 98.3% | 94.7% | 5.3% |
 | 7x7 even | 25 | 99.6% | 8 | 98.5% | 8 | 98.3% | 95.8% | 4.2% |
+| 7x8 odd | 28 | 99.7% | 11 | 98.7% | 8 | 98.7% | 95.6% | 4.4% |
+| 7x8 even | 28 | 99.7% | 11 | 98.7% | 8 | 98.7% | 95.6% | 4.4% |
+| 7x9 odd | 31 | 99.6% | 18 | 98.5% | 7 | 98.5% | 94.5% | 5.5% |
+| 7x9 even | 32 | 99.7% | 18 | 98.8% | 7 | 98.8% | 96.2% | 3.8% |
+| 7x10 odd | 35 | 99.7% | 23 | 98.9% | 8 | 98.9% | 96.1% | 3.9% |
+| 7x10 even | 35 | 99.7% | 23 | 98.9% | 8 | 98.9% | 96.1% | 3.9% |
+| 7x11 odd | 38 | 99.7% | 28 | 98.7% | 7 | 98.7% | 95.2% | 4.8% |
+| 7x11 even | 39 | 99.7% | 28 | 99.0% | 8 | 99.0% | 96.7% | 3.3% |
+| 7x12 odd | 42 | 99.7% | 35 | 98.9% | 9 | 98.9% | 96.0% | 4.0% |
+| 7x12 even | 42 | 99.7% | 35 | 98.9% | 9 | 98.9% | 96.0% | 4.0% |
 
-On boards with an even side (5x6, 5x8, 5x10, 5x12) the two colourings are the same game (reflecting the board along the even side swaps them, and with kings only the direction of play does not matter), so their rows are identical. Only boards with both sides odd (5x5, 5x7, 5x9, 5x11, 7x7) have two different colourings. All 14 new boards were checked position by position against the independent
-solver (`engine/tools/kings_check.py`): 0 mismatches over 220,000+ positions (the 5x5 and 7x7 boards are covered above).
+On boards with an even side (any 6, 8, 10 or 12) the two colourings are the same game (reflecting the board along the even side swaps them, and with kings only the direction of play does not matter), so their rows are identical. Only boards with both sides odd (5, 7, 9 or 11 by 5, 7, 9 or 11) have two different colourings. Every board was checked position by position against the independent
+solver (`engine/tools/kings_check.py`): 0 mismatches. Solving all 42 boards takes about 10 seconds (`sh endgames_page/solve_all.sh OUTDIR`), the checker about 25 seconds on 4 cores.
 
 ## Local page
 
 `docs/kings_endgames_small.html` is a self-contained page (no network needed) in the style of the 10x10 to 16x16 endgames page: trainer
 (play either side, move outcomes, 7-move rule counter), overview (win lengths, where the lone king stands), drawn quiet positions and
-longest wins, for every solved board, and a master table that compares all boards (the first tab). Rebuild it with `python3 endgames_page/build.py docs/kings_endgames_small.html k_*.csv   (with the s_*.json files from `kings_solve BOARD out.csv stats.json` next to them)`.
+longest wins, for every solved board, and a master table that compares all boards (the first tab). Rebuild it with `sh endgames_page/solve_all.sh OUTDIR   (solves every board, then runs endgames_page/build.py)`.

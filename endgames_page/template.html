@@ -14,7 +14,7 @@ main.wide{grid-template-columns:1fr}
 </style>
 </head>
 <body>
-<header><h1>Frisian draughts: kings endgames on small boards</h1><span>2 kings against 1 on 5x5, 5x6 to 5x12 and 7x7, both colourings; exact solver tables, with the 7-move rule (Art. 18)</span>
+<header><h1>Frisian draughts: kings endgames on small boards</h1><span>2 kings against 1 on 5x5 to 5x12, 6x6 to 6x12 and 7x7 to 7x12, both colourings; exact solver tables, with the 7-move rule (Art. 18)</span>
  <span class="sz">Board: <select id="boardSel"></select></span></header>
 <main>
 <div id="boardwrap" class="card" style="display:none">
@@ -460,7 +460,7 @@ function masterTable(){
   $("masterT").innerHTML=h;
   $("masterT").querySelectorAll("th").forEach(th=>th.onclick=()=>{const c=+th.dataset.c;if(mSort.col===c)mSort.dir=-mSort.dir;else{mSort.col=c;mSort.dir=c===0?1:-1}masterTable()});
   $("masterT").querySelectorAll("tr.mv").forEach(tr=>tr.onclick=()=>{setBoard(tr.dataset.k);document.querySelector('.tabs button[data-tab=train]').click()});
-  $("masterNote").innerHTML="On boards with an even side (5x6, 5x8, 5x10, 5x12) the two colourings are the same game: reflecting the board along the even side swaps them, and with kings only the direction of play does not matter, so both rows show identical numbers. Only boards with both sides odd (5x5, 5x7, 5x9, 5x11, 7x7) have two different colourings. The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced.";
+  $("masterNote").innerHTML="On boards with an even side (any 6, 8, 10 or 12) the two colourings are the same game: reflecting the board along the even side swaps them, and with kings only the direction of play does not matter, so both rows show identical numbers. Only boards with both sides odd (5, 7, 9 or 11 by 5, 7, 9 or 11) have two different colourings. The 7-move rule counts White moves from the position given (Art. 18 counts from the start of the 2 against 1 phase). 1 king against 1 is a draw unless a capture is forced.";
 }
 $("mBoth").onchange=masterTable;
 setBoard("7x7o");showTab("master");
