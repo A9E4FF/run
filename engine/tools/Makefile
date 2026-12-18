@@ -6,12 +6,13 @@
 #   datagen     self-play data for training the 10 x 10 net (nnet10)
 #   trainer     trains the 10 x 10 net
 #   match72     matches for the 12 x 12 net (nnet12)
+#   kings_solve exact solver for 2 kings against 1 (and 1 against 1) on any board; kings_check.py checks it
 
 SRC = ../src
 ENGINE = $(filter-out $(SRC)/main.cpp $(SRC)/bb_base.cpp $(SRC)/bb_comp.cpp $(SRC)/bb_index.cpp, $(wildcard $(SRC)/*.cpp))
 CXXF = -std=c++14 -fno-rtti -O2 -mpopcnt -mbmi2 -pthread -I$(SRC)
 
-all: perft difftest bookdump datagen trainer match72
+all: perft difftest bookdump datagen trainer match72 kings_solve
 
 perft: perft.cpp $(ENGINE)
 	g++ $(CXXF) -o $@ $^
@@ -28,4 +29,7 @@ trainer: trainer.cpp $(SRC)/nnet10.cpp
 	g++ -std=c++14 -O3 -pthread -I$(SRC) -o $@ $^
 
 clean:
-	rm -f perft difftest bookdump datagen match72 trainer
+	rm -f perft difftest bookdump datagen match72 trainer kings_solve
+
+kings_solve: kings_solve.cpp $(ENGINE)
+	g++ $(CXXF) -o $@ $^
