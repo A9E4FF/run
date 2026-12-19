@@ -5,6 +5,7 @@ rows = []
 for f in glob.glob(os.path.join(sys.argv[1], 's_*.json')):
     d = json.load(open(f)); key = re.search(r's_(.*)\.json', f).group(1)
     g = lambda stm, q: [r for r in d['rows'] if r['stm'] == stm and r['quiet'] == q][0]
+    if key.endswith('e') and (d['files']%2==0 or d['ranks']%2==0): continue
     rows.append((d['files'], d['ranks'], key.endswith('e'), d['squares'], g('W', True), g('W', False), g('B', True)))
 rows.sort(key=lambda r: r[:3])
 p = lambda a, b: '%.1f%%' % (100 * a / b)

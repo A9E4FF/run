@@ -1,29 +1,28 @@
 #!/usr/bin/env python3
-"""Build kings_endgames_small.html from the kings_solve CSV files: build.py OUTFILE CSV...  (files named k_5x5o.csv etc., with s_5x5o.json next to each, written by kings_solve)"""
-import base64, json, os, re, sys
+"""Build the endgames page from kings_big tables:  build.py TABLE_DIR OUT_DIR
+
+TABLE_DIR holds T_<board>.bin and s_<board>.json (written by engine/tools/kings_big, one per board and colouring).
+Writes OUT_DIR/kings_endgames.html and OUT_DIR/data/T_<board>.js (the table, gzip + base64, and the precomputed lists).
+Boards whose two colourings are the same game (a side is even) get only the 'o' entry.
+"""
+import base64, glob, gzip, json, os, re, sys
+
 here = os.path.dirname(os.path.abspath(__file__))
-out, files = sys.argv[1], sorted(sys.argv[2:], key=lambda f: (tuple(map(int, re.search(r'(\d+)x(\d+)', os.path.basename(f)).groups())), f.endswith('e.csv')))
-data = {}
-for f in files:
-    key = re.search(r'(\d+x\d+[oe])', os.path.basename(f)).group(1)
-    nx, ny = map(int, key[:-1].split('x')); par = 1 if key[-1] == 'o' else 0
-    S = sum(1 for r in range(ny) for c in range(nx) if (r + c) % 2 == par)
-    n21 = S * S * S * 2
-    t = bytearray(n21 + S * S * 2)
-    for line in open(f).read().split('\n')[1:]:
-        if not line: continue
-        w1, w2, bk, stm, v = line.split(',')
-        w1, w2, bk, v = int(w1) - 1, int(w2) - 1, int(bk) - 1, int(v)
-        s = 0 if stm == 'W' else 1
-        if w2 >= 0:
-            a, b = min(w1, w2), max(w1, w2)
-            i = ((a * S + b) * S + bk) * 2 + s
-        else:
-            i = n21 + (w1 * S + bk) * 2 + s
-        t[i] = v & 0xFF
-    stats = json.load(open(os.path.join(os.path.dirname(f), 's_' + key + '.json')))
-    data[key] = {"nx": nx, "ny": ny, "par": par, "t": base64.b64encode(bytes(t)).decode(), "stats": stats}
+src, out = sys.argv[1], sys.argv[2]
+os.makedirs(os.path.join(out, 'data'), exist_ok=True)
+stats = {}
+for f in sorted(glob.glob(os.path.join(src, 's_*.json')), key=lambda f: (tuple(map(int, re.search(r'(\d+)x(\d+)', f).groups())), f.endswith('e.json'))):
+    key = re.search(r's_(.*)\.json', f).group(1)
+    d = json.load(open(f))
+    nx, ny, par = d['files'], d['ranks'], 1 if key.endswith('o') else 0
+    if par == 0 and (nx % 2 == 0 or ny % 2 == 0):
+        continue  # same game as the 'o' board
+    stats[key] = {"nx": nx, "ny": ny, "par": par, "squares": d['squares'], "symmetries": d['symmetries'], "rows": d['rows']}
+    table = open(os.path.join(src, 'T_%s.bin' % key), 'rb').read()
+    extra = {k: d[k] for k in ('hist', 'heat', 'drawCount', 'drawReps', 'longs')}
+    js = '__B[%s]=%s;\n' % (json.dumps(key), json.dumps({"t": base64.b64encode(gzip.compress(table, 9, mtime=0)).decode(), "x": extra}, separators=(',', ':')))
+    open(os.path.join(out, 'data', 'T_%s.js' % key), 'w').write(js)
 tpl = open(os.path.join(here, 'template.html')).read()
-tpl = tpl.replace('/*STYLE*/', open(os.path.join(here, 'style.css')).read()).replace('/*DATA*/', json.dumps(data))
-open(out, 'w').write(tpl)
-print('wrote', out, len(tpl), 'bytes')
+tpl = tpl.replace('/*STYLE*/', open(os.path.join(here, 'style.css')).read()).replace('/*STATS*/', json.dumps(stats, separators=(',', ':')))
+open(os.path.join(out, 'kings_endgames.html'), 'w').write(tpl)
+print('wrote', len(stats), 'boards to', out)
