@@ -1,5 +1,5 @@
 // Exact solver (retrograde analysis) for 2 kings against 1 king, and 1 king against 1 king, on any X x Y board with
-// 4 <= X, Y <= 18.  Independent of the engine's bitboards (which stop at 72 squares): plain arrays.
+// 4 <= X, Y <= 32.  Independent of the engine's bitboards (which stop at 72 squares): plain arrays.
 //
 //   kings_big X Y PARITY OUTDIR       PARITY 1: (rank + file) odd squares are dark (classic), 0: even
 //
@@ -27,7 +27,7 @@ static const u32 TERM = 0xFFFFFFFFu; // the side that has to move has no pieces 
 static int X, Y, PAR, S;
 static std::vector<std::array<int, 8>> nb;
 static std::vector<int> rowOf, colOf;
-static int idxOf[20][20];
+static int idxOf[34][34];
 static const int DR[8] = {-1, -1, 1, 1, -2, 2, 0, 0}, DC[8] = {-1, 1, -1, 1, 0, 0, -2, 2};
 static u32 N2; // size of the 2 v 1 part
 
@@ -125,7 +125,7 @@ int main(int argc, char * argv[]) {
    if (argc < 5) { std::fprintf(stderr, "usage: kings_big X Y PARITY OUTDIR\n"); return 1; }
    X = std::atoi(argv[1]); Y = std::atoi(argv[2]); PAR = std::atoi(argv[3]);
    std::string outdir = argv[4];
-   if (X < 4 || Y < 4 || X > 18 || Y > 18) { std::fprintf(stderr, "board size must be 4..18\n"); return 1; }
+   if (X < 4 || Y < 4 || X > 32 || Y > 32) { std::fprintf(stderr, "board size must be 4..32\n"); return 1; }
 
    for (int r = 0; r < 20; r++) for (int c = 0; c < 20; c++) idxOf[r][c] = -1;
    S = 0;
